@@ -181,3 +181,12 @@ pre.evidence { background: var(--bg-0); border: 1px solid var(--line); padding: 
 .notice-phase { border: 1px dashed var(--line-strong); border-radius: var(--radius); padding: 16px; color: var(--text-1); }
 .react-flow__attribution { display: none; }
 @media (prefers-reduced-motion: reduce) { .dot.on, .skeleton { animation: none; } }
+
+/* extension pairing */
+.token-once { border: 1px solid var(--accent-dim); background: var(--accent-glow); border-radius: var(--radius); padding: 10px; display: grid; gap: 8px; }
+.row-flex { display: flex; gap: 8px; align-items: center; }
+.row-flex code { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 6px 8px; background: var(--bg-0); border: 1px solid var(--line); border-radius: var(--radius); }
+.sub-h { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-2); margin: 16px 0 6px; font-weight: 600; }
+.badge.rec { color: var(--crit); }
+.tabular { font-variant-numeric: tabular-nums; }
+.btn.small { padding: 3px 8px; font-size: 11px; }

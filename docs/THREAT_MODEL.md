@@ -38,7 +38,7 @@ This document lists what we protect, from whom, and the control for each risk.
 | T8 | Rogue device pairs as an agent | Single-use enrollment code, 10-minute TTL, operator confirms device fingerprint; per-device credential; revocation | phase 4 |
 | T9 | MITM between agent and controller | TLS with pinned controller certificate fingerprint delivered during pairing | phase 4 |
 | T10 | Agent abused as remote shell | Agents implement a closed set of named operations; no exec/shell endpoint exists; operation arguments are schema-validated | phase 4 (by design) |
-| T11 | Extension monitors unrelated browsing | Host permissions requested at runtime per allowlisted domain; collection off by default; visible badge; pause/stop | phase 7 |
+| T11 | Extension monitors unrelated browsing | No host access until the user starts; access requested per origin at start; start refused unless the controller's scope covers the host; content scripts registered for that origin only and unregistered on stop; webRequest filtered to the recorded tab; controller re-checks every event's page/URL against scope; badge + on-page indicator + pause/stop; e2e verifies out-of-scope tab/host data is never stored | phase 7 ✔ |
 | T12 | AI invents findings or is prompt-injected by captured content | AI output is advisory, cannot change finding status, must cite evidence ids which are validated; captured content is passed as quoted data | phase 10 |
 | T13 | Unverified suspicion reported as confirmed | Finding status machine; only verification records confirm; reports label status explicitly | phase 2 ✔ |
 | T14 | Packet capture records unrelated traffic | Capture filters derived from scope; capture indicator; operator-initiated only | phase 5 |

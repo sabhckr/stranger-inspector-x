@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Stranger Inspector X",
+  "short_name": "SIX",
+  "version": "0.1.0",
+  "description": "Records network, WebSocket, WebRTC and page diagnostics from one authorized tab you choose, and sends them to your local Stranger Inspector X controller.",
+  "minimum_chrome_version": "116",
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html", "default_title": "Stranger Inspector X — not recording" },
+  "options_page": "options.html",
+  "permissions": ["storage", "webRequest", "scripting", "activeTab"],
+  "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" }
+}

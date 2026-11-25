@@ -169,6 +169,18 @@ class ScopeGuard:
             )
         return ScopeDecision(False, url, f"host {host} is not covered by any active authorization")
 
+    def covers_host(self, host: str) -> bool:
+        """True if any active authorization names this host (any scheme/level).
+
+        Used for passive observation (browser capture), where SIX sends nothing itself and
+        only needs to know that the page being observed is in scope.
+        """
+        if not host:
+            return False
+        now = utcnow()
+        return any(rule.is_active(now) and any(host_matches(p, host) for p in rule.host_patterns)
+                   for rule in self.rules)
+
     def require(self, url: str, intrusiveness: Intrusiveness = Intrusiveness.safe) -> ScopeDecision:
         decision = self.evaluate(url, intrusiveness)
         if decision.allowed:

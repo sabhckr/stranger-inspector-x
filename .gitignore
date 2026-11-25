@@ -16,3 +16,4 @@ six-data/
 node_modules/
 dist/
 *.tsbuildinfo
+extension/e2e/artifacts/

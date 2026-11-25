@@ -86,3 +86,20 @@ def test_migrations_up_down_up(tmp_path):
         tables = {r[0] for r in s.execute(text("SELECT name FROM sqlite_master WHERE type='table'"))}
     assert {"findings", "evidence", "ice_candidates", "audit_log", "scope_authorizations"} <= tables
     assert Evidence.__tablename__ in tables
+
+
+def test_models_match_migrations(tmp_path):
+    """Autogenerate must find nothing to do: models and migrations agree."""
+    from alembic.autogenerate import compare_metadata
+    from alembic.runtime.migration import MigrationContext
+
+    from strangerx.db.models import Base
+
+    url = f"sqlite:///{tmp_path / 'drift.db'}"
+    upgrade(url)
+    db = Database(url)
+    with db.engine.connect() as conn:
+        diff = compare_metadata(MigrationContext.configure(conn), Base.metadata)
+    # SQLite cannot reflect some FK names / server defaults identically; ignore pure index-name noise.
+    real = [d for d in diff if not (isinstance(d, tuple) and d[0] in ("remove_fk", "add_fk"))]
+    assert real == [], real

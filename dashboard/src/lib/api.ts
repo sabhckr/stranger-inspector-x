@@ -128,7 +128,7 @@ export interface Overview {
   capture_status: { available: boolean; running: number };
   findings_by_status: Record<string, number>; open_findings_by_severity: Record<string, number>;
   confirmed_findings: number; potential_findings: number; privacy_observations: number; evidence_count: number;
-  webrtc_sessions: number; task_health: Record<string, number>; live_subscribers: number;
+  webrtc_sessions: number; browser_sessions_active: number; task_health: Record<string, number>; live_subscribers: number;
 }
 export interface Diagnostics { version: string; python: string; platform: string; ok: boolean; checks: { name: string; ok: boolean; detail: unknown }[] }
 export interface Endpoint { id: string; project_id: string | null; label: string; os: string | null; consent_recorded_at: string | null; created_at: string }
@@ -147,3 +147,11 @@ export interface WebRTCSession {
   selected_pair_id: string | null; summary: Record<string, any>; evidence_id: string | null; created_at: string;
 }
 export interface WebRTCSessionDetail extends WebRTCSession { candidates: IceCandidate[]; pairs: CandidatePair[] }
+export interface ExtensionToken { id: string; project_id: string; endpoint_id: string | null; label: string; created_at: string; last_used_at: string | null; revoked_at: string | null }
+export interface ExtensionTokenCreated extends ExtensionToken { token: string }
+export interface BrowserSession {
+  id: string; project_id: string | null; endpoint_id: string | null; token_id: string | null; source: string; origin: string | null;
+  browser: string | null; browser_version: string | null; user_agent: string | null; status: string;
+  counters: { accepted?: number; rejected_out_of_scope?: number; rejected_invalid?: number; batches?: number; end_reason?: string };
+  started_at: string; ended_at: string | null;
+}

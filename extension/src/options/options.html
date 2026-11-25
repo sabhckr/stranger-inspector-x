@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Stranger Inspector X — options</title>
+  <link rel="stylesheet" href="popup.css" />
+  <style>
+    body { width: auto; max-width: 620px; margin: 24px auto; padding: 0 16px; }
+    label { display: grid; gap: 4px; }
+    input[type="text"], input[type="password"], input[type="number"] { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+    .checks label { display: flex; gap: 8px; align-items: center; }
+    h1 { font-size: 18px; } h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 0 8px; }
+    form { display: grid; gap: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Stranger Inspector X</h1>
+  <form id="form">
+    <h2>Controller</h2>
+    <label>Controller URL (loopback only)<input type="text" id="controllerUrl" autocomplete="off" /></label>
+    <label>Pairing token<input type="password" id="token" autocomplete="off" placeholder="sixext_…" /></label>
+    <div class="hint">Create the token in the dashboard under Devices → Browser extension. It identifies this browser to your local controller only and can be revoked there.</div>
+    <h2>What to collect while recording</h2>
+    <div class="checks">
+      <label><input type="checkbox" id="c-http" /> HTTP response headers, redirects and request errors (cookie values redacted)</label>
+      <label><input type="checkbox" id="c-websocket" /> WebSocket connections (URL, close codes, message counts — never message content)</label>
+      <label><input type="checkbox" id="c-webrtc" /> WebRTC: ICE configuration (no credentials), redacted SDP, candidates, getStats()</label>
+      <label><input type="checkbox" id="c-page" /> Page diagnostics: CSP violations, errors, resource URLs, storage key names, permission requests</label>
+    </div>
+    <h2>Retention</h2>
+    <label>Maximum unsent events kept in the browser (oldest dropped and counted when exceeded)<input type="number" id="maxQueue" min="100" max="50000" step="100" /></label>
+    <div class="actions"><button class="primary" type="submit">Save</button><button type="button" id="test">Test connection</button></div>
+    <div id="msg" role="status"></div>
+    <h2>Local data</h2>
+    <div class="hint">Removes the token, settings and any unsent events from this browser.</div>
+    <div class="actions"><button type="button" class="danger" id="forget">Forget local data</button></div>
+  </form>
+  <script src="options.js"></script>
+</body>
+</html>

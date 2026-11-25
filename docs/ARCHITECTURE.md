@@ -86,16 +86,35 @@ authorized capture start/stop). There is no command execution endpoint.
 
 ### 2.5 Browser extension (`extension/`, MV3) — phase 7
 
-Inactive by default. The operator starts an assessment for an allowlisted
-domain from the popup; a badge shows recording state; pause/stop are always
-visible. It records request/response metadata, cookie attributes (never
-values), redirects, WebSocket lifecycle and WebRTC getStats summaries for the
-allowlisted tab only, and exports them to the controller over an
-authenticated localhost channel.
+Inactive by default; it has no host access to any site until the user starts a recording.
+
+* **Pairing.** The operator creates a token under Devices → Browser extension (shown once,
+  stored as SHA-256, revocable, optionally bound to a device). The extension sends it as a
+  Bearer token to `/api/ext/v1/*` on a loopback controller only (non-loopback URLs are refused).
+* **Start.** From the popup, on the current tab: the controller's scope list must cover the
+  tab's host → the user grants host access for that one origin (`optional_host_permissions`) →
+  the controller opens a browser session (refuses hosts outside scope) → two content scripts are
+  registered for that origin only (`persistAcrossSessions: false`) → the tab reloads so the
+  instrumentation is in place before the page creates connections.
+* **Collection.** Service worker `webRequest` (filtered to the recorded tab): document response
+  headers, responses that set cookies / carry CORS headers / fail, redirects, request errors.
+  MAIN-world instrumentation: RTCPeerConnection lifecycle, ICE config summary (URLs and
+  *whether* a credential exists), redacted SDP, getStats every 3 s, WebSocket URL/close
+  code/message *counts*, CSP violations, page errors, getUserMedia / geolocation *requests*,
+  resource URLs, and storage key *names*. An isolated-world relay batches events to the
+  service worker; uploads are sequence-numbered and idempotent.
+* **Visibility & control.** Toolbar badge (REC / II), an on-page indicator, elapsed time and
+  captured/sent/queued/dropped counts in the popup, pause/resume (recorded as markers), stop.
+  Retention: unsent events capped (default 5000, oldest dropped and counted); events not
+  delivered at stop are kept locally with Retry / Discard.
+* **Server side** (`strangerx.browser.ingest`): re-redacts everything, rejects events whose
+  page or (for HTTP) URL is outside scope, stores each batch as encrypted evidence, runs the
+  same analyzers as active modules (headers, cookies, SDP, getStats → WebRTC session with
+  selected pair) plus page-only rules, and publishes `browser.*` live events.
 
 ## 3. Data model
 
-All tables are created by Alembic migration `0001_initial`. Key entities:
+All tables are created by Alembic migrations `0001_initial` and `0002_browser_capture` (extension tokens, browser-session ownership/status). Key entities:
 
 | Entity | Notes |
 | --- | --- |

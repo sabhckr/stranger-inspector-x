@@ -14,6 +14,7 @@ from strangerx.analyzers.webrtc.analysis import analyze_getstats, analyze_sdp
 from strangerx.analyzers.webrtc.candidates import visibility_for
 from strangerx.analyzers.webrtc.sdp import parse_sdp, redact_sdp
 from strangerx.analyzers.webrtc.stats import StatsFormatError, load_getstats
+from strangerx.browser.ingest import BrowserIngest
 from strangerx.core import audit
 from strangerx.core.errors import (
     Conflict,
@@ -72,6 +73,10 @@ class Runtime:
     pool: ThreadPoolExecutor = field(default_factory=lambda: ThreadPoolExecutor(
         max_workers=4, thread_name_prefix="six-assess"))
     cancels: dict[str, threading.Event] = field(default_factory=dict)
+    browser: BrowserIngest = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.browser = BrowserIngest(self.store, self.bus)
 
     @classmethod
     def create(cls, settings: Settings, transport: Any = None, tls_fn: Any = None) -> Runtime:

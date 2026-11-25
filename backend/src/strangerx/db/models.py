@@ -197,6 +197,28 @@ class BrowserSession(Base):
     allowlisted_domains: Mapped[list[Any]] = mapped_column(JSON, default=list)
     started_at: Mapped[datetime] = _ts()
     ended_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    # Added in migration 0002 (browser extension capture)
+    project_id: Mapped[str | None] = mapped_column(ForeignKey("projects.id"), index=True)
+    token_id: Mapped[str | None] = mapped_column(ForeignKey("extension_tokens.id"))
+    origin: Mapped[str | None] = mapped_column(String(300))
+    user_agent: Mapped[str | None] = mapped_column(String(500))
+    status: Mapped[str] = mapped_column(String(20), default="active")  # active | ended
+    counters: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    last_batch_seq: Mapped[int] = mapped_column(Integer, default=-1)
+
+
+class ExtensionToken(Base):
+    """Credential for one paired browser extension. Only the SHA-256 of the token is stored."""
+
+    __tablename__ = "extension_tokens"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
+    endpoint_id: Mapped[str | None] = mapped_column(ForeignKey("endpoints.id"))
+    label: Mapped[str] = mapped_column(String(100))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = _ts()
+    last_used_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
 
 
 class Capture(Base):

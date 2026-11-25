@@ -7,14 +7,13 @@ import json
 import platform
 import shutil
 import sys
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import (
     APIRouter,
-    Depends,
     FastAPI,
     File,
     Form,
@@ -32,6 +31,9 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from strangerx import __version__
 from strangerx.api import schemas as S
+from strangerx.api.deps import DB
+from strangerx.api.extension import ext as ext_router
+from strangerx.api.extension import operator as ext_operator_router
 from strangerx.core import audit
 from strangerx.core.errors import Conflict, NotFound, SixError, ValidationFailed
 from strangerx.core.ids import new_id, utcnow
@@ -39,6 +41,7 @@ from strangerx.core.scope import Intrusiveness
 from strangerx.core.settings import Settings, get_settings
 from strangerx.db.models import (
     Assessment,
+    BrowserSession,
     CandidatePair,
     Endpoint,
     Event,
@@ -60,13 +63,6 @@ from strangerx.services import MODULES, Runtime, guard_for_project
 CSRF_HEADER = "x-six-client"
 
 
-def get_db(request: Request) -> Iterator[Session]:
-    with request.app.state.runtime.db.session() as s:
-        yield s
-
-
-DB = Annotated[Session, Depends(get_db)]
-
 
 def create_app(settings: Settings | None = None, runtime: Runtime | None = None) -> FastAPI:
     settings = settings or get_settings()
@@ -84,7 +80,7 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins,
                        allow_methods=["GET", "POST", "PATCH"],
-                       allow_headers=["content-type", CSRF_HEADER], allow_credentials=False)
+                       allow_headers=["content-type", "authorization", CSRF_HEADER], allow_credentials=False)
 
     @app.middleware("http")
     async def csrf_guard(request: Request, call_next: Any) -> Response:
@@ -188,6 +184,7 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
             "evidence_count": count(Evidence, *([Evidence.project_id == project_id]
                                                 if project_id else [])),
             "webrtc_sessions": count(WebRTCSession),
+            "browser_sessions_active": count(BrowserSession, BrowserSession.status == "active"),
             "task_health": task_health,
             "live_subscribers": rt.bus.subscriber_count,
         }
@@ -569,6 +566,8 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
         return audit.verify(s)
 
     app.include_router(api)
+    app.include_router(ext_operator_router)
+    app.include_router(ext_router)
     return app
 
 

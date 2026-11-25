@@ -3,6 +3,7 @@ import { api, type ApiError, type Endpoint } from "../lib/api";
 import { fmtTime, useQuery } from "../lib/hooks";
 import { useProject } from "../lib/project";
 import { Async, ErrorState, Panel, PhaseNotice } from "../components/ui";
+import { ExtensionPairing } from "../components/ExtensionPairing";
 
 export function Devices() {
   const { projectId } = useProject();
@@ -37,6 +38,9 @@ export function Devices() {
                 <td><span className="badge muted">not paired</span></td><td className="small">{fmtTime(d.consent_recorded_at)}</td></tr>))}</tbody></table>}
           </Async>
         </Panel>
+      </div>
+      <div style={{ marginTop: 12 }}>
+        <ExtensionPairing projectId={projectId} endpoints={q.data ?? []} />
       </div>
       <div style={{ marginTop: 12 }}>
         <PhaseNotice phase={4} title="Endpoint agents & authenticated pairing">

@@ -1,0 +1,21 @@
+{
+  "name": "six-extension",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "e2e": "node build.mjs && node e2e/run.mjs"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.8",
+    "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.65.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "ws": "^8.23.0"
+  }
+}

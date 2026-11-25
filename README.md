@@ -23,6 +23,10 @@ code is specific to it, and nothing is installed on the target.
   determines the selected candidate pair (never assumes a gathered candidate carries media),
   classifies addresses (public/private/CGNAT/mDNS/EUI-64), and states who can see each candidate
   (this device, remote participant, signaling server, STUN/TURN, network path).
+* **Browser extension** (Chromium MV3): records one tab on one in-scope origin you start it
+  on — response headers, cookies (attributes only), WebSocket and WebRTC metadata with live
+  `getStats()`, CSP violations, permission requests — with a badge, on-page indicator,
+  pause and stop. Pair it under **Devices → Browser extension**.
 * **Dashboard** (React + Vite): overview, projects & scope, assessments, devices, live monitor
   (virtualized), WebRTC analyzer with topology, privacy & app-security observations, findings with
   investigation drawer, evidence with hash verification, notifications, diagnostics.
@@ -49,13 +53,19 @@ max intrusiveness, your authorization statement) → add a target → **Assessme
 (`copy(JSON.stringify([...(await pc.getStats()).values()]))` or the webrtc-internals “Create dump”),
 register the device under **Devices**, and import under **WebRTC Analyzer**.
 
+**Browser extension:** `cd extension && npm install && npm run build`, then load `extension/dist`
+via `chrome://extensions` → Developer mode → Load unpacked. Create a pairing token under
+**Devices → Browser extension**, paste it in the extension's options, open the in-scope site and
+press **Start recording** in the popup.
+
 Scripted API calls must send `x-six-client: 1` on POST requests (CSRF protection).
 
 ## Test
 
 ```bash
-cd backend && .venv/bin/pytest && .venv/bin/ruff check src tests     # 81 tests
+cd backend && .venv/bin/pytest && .venv/bin/ruff check src tests     # 91 tests
 cd dashboard && npm test && npm run build                             # 11 tests + typecheck/build
+cd extension && npm test && npm run typecheck && npm run e2e          # 9 unit tests + 39 e2e checks in Chromium
 ```
 
 ## Principles

@@ -251,6 +251,29 @@ RULES: dict[tuple[str, str], Rule] = {
         "ICE reaches 'connected'.", "Users on this network cannot connect.",
         "Check TURN availability (TCP/TLS 443 fallback) and credentials.",
         "May be caused by the test network's firewall."),
+    ("websocket.insecure", "fail"): Rule(
+        "SIX-HTTP-042", "Unencrypted WebSocket from an HTTPS page", "medium", "high", True,
+        "browser_instrumentation", "wss:// for every WebSocket opened by HTTPS pages.",
+        "Signaling and chat messages travel in cleartext; anyone on the network path can read "
+        "and alter them (e.g. swap ICE candidates or inject messages).",
+        "Serve the WebSocket endpoint over TLS and connect with wss://.",
+        "Observed via page instrumentation on your own deployment; modern browsers block ws:// "
+        "from HTTPS pages, so a failed connection may also appear in the console log."),
+    ("privacy.geolocation_request", "weak"): Rule(
+        "SIX-PRIV-010", "Page requests precise geolocation", "low", "medium", False,
+        "browser_instrumentation", "No geolocation request for anonymous chat.",
+        "If granted, the server (and anyone it shares data with) learns the user's precise "
+        "location — far more identifying than an IP address.",
+        "Remove the geolocation request, or make it opt-in with a clear purpose.",
+        "Seen through page instrumentation; confirm which code path requests it and whether the "
+        "result is transmitted (check requests after granting on a test device)."),
+    ("storage.token_like_key", "weak"): Rule(
+        "SIX-APP-001", "Credential-like value stored in localStorage", "low", "low", False,
+        "browser_instrumentation", "Session credentials in HttpOnly cookies, not script-readable "
+        "storage.", "An XSS bug could read and exfiltrate the stored value.",
+        "Keep session credentials in HttpOnly, Secure, SameSite cookies.",
+        "Only key names were inspected (values are never read); the key may hold something "
+        "harmless. Verify with a test account."),
 }
 
 
