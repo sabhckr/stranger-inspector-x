@@ -232,6 +232,17 @@ RULES: dict[tuple[str, str], Rule] = {
         "A stable hardware identifier is exposed and can track the device across networks.",
         "Endpoint: enable IPv6 privacy extensions. App: relay-only ICE.",
         "Depends on the endpoint OS configuration, not only on the application."),
+    ("endpoint.ipv6_eui64", "exposure"): Rule(
+        "SIX-PRIV-020", "Test device has a MAC-derived (EUI-64) IPv6 address", "low", "medium",
+        False, "endpoint_diagnostics",
+        "Global IPv6 addresses generated with privacy extensions (RFC 8981) or stable-opaque "
+        "identifiers (RFC 7217).",
+        "If used for outgoing connections or WebRTC candidates, the address embeds the network "
+        "card's hardware address: a stable identifier that follows the device across networks.",
+        "Enable IPv6 privacy extensions on the device (e.g. `net.ipv6.conf.*.use_tempaddr=2` on "
+        "Linux); for the app, prefer relay-only ICE for anonymous calls.",
+        "The OS may hold an EUI-64 address but prefer a temporary one for outgoing traffic. "
+        "Verify with the WebRTC analyzer or a public-IP check over IPv6 from this device."),
     ("sdp.unencrypted_media", "fail"): Rule(
         "SIX-RTC-010", "Unencrypted RTP profile in SDP", "high", "high", True, "protocol_analysis",
         "UDP/TLS/RTP/SAVPF (DTLS-SRTP).", "Media could be sent unencrypted.",

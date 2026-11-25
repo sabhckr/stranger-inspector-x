@@ -155,3 +155,39 @@ export interface BrowserSession {
   counters: { accepted?: number; rejected_out_of_scope?: number; rejected_invalid?: number; batches?: number; end_reason?: string };
   started_at: string; ended_at: string | null;
 }
+export interface AgentGateway { running: boolean; urls: string[]; fingerprint: string | null; connected_agents: number }
+export interface AgentOp { name: string; title: string; description: string; collects: string; visibility: string[]; params: Record<string, string>; network: string }
+export interface Agent {
+  id: string; endpoint_id: string; project_id: string | null; status: "paired" | "revoked" | "replaced"; fingerprint: string;
+  hostname: string | null; platform: string | null; os_version: string | null; agent_version: string | null; capabilities: string[];
+  consent: { statement?: string; accepted_at?: string }; last_ip: string | null; last_seen_at: string | null; paired_at: string;
+  revoked_at: string | null; connected: boolean; endpoint_label: string | null;
+}
+export interface Enrollment { id: string; project_id: string | null; endpoint_id: string | null; endpoint_label: string; expires_at: string; used_at: string | null; cancelled_at: string | null; created_at: string }
+export interface EnrollmentCreated extends Enrollment { code: string; enrollment_string: string; gateway_url: string; gateway_urls: string[]; fingerprint: string; command: string }
+export interface AgentJob {
+  id: string; agent_id: string; endpoint_id: string; op: string; params: Record<string, unknown>;
+  status: "queued" | "sent" | "done" | "failed" | "expired" | "cancelled"; requested_by: string; created_at: string;
+  sent_at: string | null; finished_at: string | null; expires_at: string; result: Record<string, unknown> | null;
+  error: { code: string; message: string } | null; evidence_id: string | null;
+}
+type Section<T> = { data: T; observed_at: string | null; visible_to?: string[] };
+export interface DeviceAddress { interface: string; family: string; address: string; netmask: string | null; class: string }
+export interface Diagnostics {
+  endpoint_id: string;
+  device_local: {
+    system: Section<Record<string, string>>; addresses: Section<DeviceAddress[]>;
+    interfaces: Section<{ name: string; is_up: boolean; mtu: number; mac_oui: string | null }[]>;
+    default_routes: Section<{ family: string; gateway: string; interface: string }[]>;
+    dns_resolvers: Section<{ address: string; class: string; note: string | null }[]>;
+    interface_stats: Section<{ name: string; bytes_sent: number; bytes_recv: number; errin: number; errout: number; dropin: number; dropout: number }[]>;
+    note: string;
+  };
+  observable_by_others: {
+    public_addresses: Section<{ source: string; ip: string; asn?: string | null; org?: string | null; country?: string | null; note?: string }[]>;
+    nat_mappings: Section<{ server: string; mapped_address: string; mapped_port: number; ms: number }[]> & { verdict: { nat: string; mapping: string; cgnat: boolean; notes: string[] } | null };
+    dns_lookups: Section<{ host: string; addresses: string[]; ms: number; error: string | null }[]>;
+    latency: Section<{ target?: string; avg_ms?: number; min_ms?: number; max_ms?: number; loss_pct?: number; failed?: number; samples?: (number | null)[] }>;
+    note: string;
+  };
+}

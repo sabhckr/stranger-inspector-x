@@ -32,7 +32,7 @@ export function Overview({ onOpenFinding }: { onOpenFinding: (id: string) => voi
               <Stat label="Potential findings" value={o.potential_findings} tone={o.potential_findings ? "warn" : ""} sub="need verification" />
               <Stat label="Privacy observations" value={o.privacy_observations} tone={o.privacy_observations ? "privacy" : ""} sub="exposure-class observations" />
               <Stat label="Evidence items" value={o.evidence_count} sub="SHA-256 hashed, immutable" />
-              <Stat label="Devices / live browser recordings" value={`${o.endpoints} / ${o.browser_sessions_active}`} tone={o.browser_sessions_active ? "ok" : ""} sub={`${o.connected_agents} agents connected (agents: phase 4)`} />
+              <Stat label="Devices / live browser recordings" value={`${o.endpoints} / ${o.browser_sessions_active}`} tone={o.browser_sessions_active || o.connected_agents ? "ok" : ""} sub={`${o.connected_agents} agent(s) connected`} />
               <Stat label="Packet capture" value={o.capture_status.available ? "ready" : "unavailable"} tone={o.capture_status.available ? "ok" : "muted"} sub={o.capture_status.available ? `${o.capture_status.running} running` : "TShark not installed"} />
               <Stat label="WebRTC sessions" value={o.webrtc_sessions} sub="imports and extension captures" />
             </div>

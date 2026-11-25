@@ -35,13 +35,15 @@ This document lists what we protect, from whom, and the control for each risk.
 | T5 | Evidence disclosure at rest | AES-256-GCM encryption for evidence marked sensitive; key in `<data>/secrets/evidence.key` mode 0600 | phase 2 ✔ (key in OS keychain: phase 12) |
 | T6 | Secrets leak into logs/reports | Cookie values and `Authorization`/`Set-Cookie`/token-like headers are redacted before persistence; only attributes are analysed | phase 2 ✔ |
 | T7 | Cross-site request to the localhost controller (CSRF/DNS rebinding from a website) | API bound to 127.0.0.1; strict CORS allowlist; `Host` header allowlist; operator token required for state-changing calls | phase 2: host + CORS ✔, token: phase 4 |
-| T8 | Rogue device pairs as an agent | Single-use enrollment code, 10-minute TTL, operator confirms device fingerprint; per-device credential; revocation | phase 4 |
-| T9 | MITM between agent and controller | TLS with pinned controller certificate fingerprint delivered during pairing | phase 4 |
-| T10 | Agent abused as remote shell | Agents implement a closed set of named operations; no exec/shell endpoint exists; operation arguments are schema-validated | phase 4 (by design) |
+| T8 | Rogue device pairs as an agent | 120-bit single-use code, 10-minute TTL, stored hashed, cancellable; per-address failure rate limit; device-owner consent required; per-device Ed25519 key; revocation disconnects immediately; re-pairing retires the old agent | phase 4 ✔ |
+| T9 | MITM between agent and controller | TLS; controller certificate SHA-256 pinned from the enrollment string and checked before anything is sent; auth signatures bound to that fingerprint | phase 4 ✔ |
+| T10 | Agent abused as remote shell | Closed set of eight named read-only operations on both sides; parameters validated by controller and agent; network targets must be in scope; owner can disable any op; only fixed, argument-less system tools; every op printed and logged on the device | phase 4 ✔ |
 | T11 | Extension monitors unrelated browsing | No host access until the user starts; access requested per origin at start; start refused unless the controller's scope covers the host; content scripts registered for that origin only and unregistered on stop; webRequest filtered to the recorded tab; controller re-checks every event's page/URL against scope; badge + on-page indicator + pause/stop; e2e verifies out-of-scope tab/host data is never stored | phase 7 ✔ |
 | T12 | AI invents findings or is prompt-injected by captured content | AI output is advisory, cannot change finding status, must cite evidence ids which are validated; captured content is passed as quoted data | phase 10 |
 | T13 | Unverified suspicion reported as confirmed | Finding status machine; only verification records confirm; reports label status explicitly | phase 2 ✔ |
 | T14 | Packet capture records unrelated traffic | Capture filters derived from scope; capture indicator; operator-initiated only | phase 5 |
+| T15 | Agent gateway exposed on the LAN is attacked | Separate app serving only the agent channel; TLS-only; Origin-bearing (browser) requests refused; message size cap; auth timeout; no dashboard API on that port | phase 4 ✔ |
+| T16 | Agent contacts third parties without the owner knowing | IP-echo and STUN endpoints only if approved on the device; none by default; IP-echo answers stripped to IP/ASN/org/country | phase 4 ✔ |
 
 ## Out of scope for SIX (will not be built)
 

@@ -1,0 +1,99 @@
+"""The documented, approved diagnostic operations an agent can perform.
+
+This list is the complete agent API. There is no generic command execution: each operation is
+implemented by fixed code in the agent, takes only the validated parameters below, and can be
+disabled by the device owner. Anything not listed here is rejected by both sides.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from strangerx.core.errors import ScopeViolation, ValidationFailed
+from strangerx.core.scope import Intrusiveness, ScopeGuard
+
+
+@dataclass(frozen=True)
+class OpSpec:
+    name: str
+    title: str
+    description: str
+    collects: str
+    visibility: list[str]
+    params: dict[str, str] = field(default_factory=dict)
+    network: str = "none"  # what traffic the op itself generates
+
+
+OPS: dict[str, OpSpec] = {o.name: o for o in [
+    OpSpec("system.info", "System information",
+           "Operating system, version and architecture, agent version, hostname.",
+           "OS name/version, CPU architecture, hostname.", ["local_device"]),
+    OpSpec("net.interfaces", "Network interfaces",
+           "Interfaces with their IPv4/IPv6 addresses and up/down state. MAC addresses are "
+           "reduced to the vendor prefix (OUI).",
+           "Interface names, addresses, netmasks, MTU, vendor prefix.", ["local_device"]),
+    OpSpec("net.routes", "Default gateway",
+           "The default route(s) and the interface they use.",
+           "Default gateway address and interface per address family.", ["local_device"]),
+    OpSpec("net.dns", "DNS resolvers",
+           "Configured resolvers and, optionally, how in-scope target hosts resolve from this "
+           "device and how long it takes.",
+           "Resolver addresses; A/AAAA answers and lookup time for in-scope hosts.",
+           ["local_device", "network_path"], {"hosts": "list of in-scope host names (≤10)"},
+           "DNS queries for the listed in-scope hosts, through the device's own resolver."),
+    OpSpec("net.public_ip", "Public IP",
+           "The address the controller saw this agent connect from, plus answers from IP-echo "
+           "services the device owner approved (none by default). ISP/ASN values are registry "
+           "estimates; an IP address is never a physical location.",
+           "Public IP as seen by the controller / approved echo services; ASN and organisation "
+           "estimates if the service provides them.",
+           ["application_server", "remote_peer", "stun_turn"], {},
+           "One HTTPS request to each echo service the device owner approved."),
+    OpSpec("net.nat", "NAT behaviour",
+           "Compares local addresses with the public address and, with STUN servers the device "
+           "owner approved (none by default), whether the NAT mapping depends on the destination.",
+           "Address classes (private/CGNAT/public), mapped addresses from approved STUN servers.",
+           ["local_device", "stun_turn", "remote_peer"], {},
+           "STUN binding requests (UDP) to approved servers only."),
+    OpSpec("net.latency", "Latency to target",
+           "TCP connect time and failures to an in-scope target (no ICMP, no payload).",
+           "Connect times, failure count and loss percentage.",
+           ["network_path"], {"url": "in-scope http(s) URL", "samples": "1-20 (default 5)"},
+           "TCP handshakes to the target port, closed immediately."),
+    OpSpec("net.stats", "Interface statistics",
+           "Per-interface byte/packet/error/drop counters since boot. No per-connection data.",
+           "Counters per interface.", ["local_device"]),
+]}
+
+
+def validate_params(op: str, params: dict[str, Any], guard: ScopeGuard) -> dict[str, Any]:
+    """Return sanitized params, or raise. Network targets must be inside the project's scope."""
+    if op not in OPS:
+        raise ValidationFailed(f"unknown operation {op!r}", hint=f"one of {', '.join(OPS)}")
+    if op == "net.dns":
+        hosts = params.get("hosts") or []
+        if not isinstance(hosts, list) or len(hosts) > 10:
+            raise ValidationFailed("hosts must be a list of at most 10 host names")
+        clean = []
+        for h in hosts:
+            h = str(h).strip().lower().rstrip(".")
+            if not guard.covers_host(h):
+                raise ScopeViolation(f"{h} is not covered by an active authorization",
+                                     hint="DNS lookups from agents are limited to in-scope hosts")
+            clean.append(h)
+        return {"hosts": clean}
+    if op == "net.latency":
+        url = str(params.get("url") or "")
+        guard.require(url, Intrusiveness.safe)
+        samples = params.get("samples", 5)
+        if not isinstance(samples, int) or not 1 <= samples <= 20:
+            raise ValidationFailed("samples must be an integer from 1 to 20")
+        return {"url": url, "samples": samples}
+    if params:
+        raise ValidationFailed(f"{op} takes no parameters")
+    return {}
+
+
+def catalogue() -> list[dict[str, Any]]:
+    return [o.__dict__ for o in OPS.values()]

@@ -43,6 +43,10 @@ def _reproduction(rule: Rule, obs: Obs) -> str:
                 f"session in the target app, export RTCPeerConnection.getStats() (or "
                 f"chrome://webrtc-internals), and inspect the entries referenced in the evidence. "
                 f"Analyzer: {obs.analyzer}; asset: {obs.asset}.")
+    if rule.method == "endpoint_diagnostics":
+        return (f"On the test device ({obs.observed_by or 'unspecified endpoint'}), run the agent "
+                f"operation that produced the linked evidence (e.g. `six-agent run-op "
+                f"net.interfaces`) and inspect the reported addresses. Asset: {obs.asset}.")
     if rule.method == "controlled_validation":
         return (f"Send the same request recorded in the evidence to {obs.asset} with the probe "
                 f"Origin shown in the observed data and compare Access-Control-* response headers.")

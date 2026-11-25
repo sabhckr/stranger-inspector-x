@@ -76,13 +76,41 @@ starting the local controller, interface enumeration, TShark capture control,
 PCAP drag-and-drop, tray status, native notifications. Tauri commands are an
 allowlist of named operations — there is no generic shell command.
 
-### 2.4 Endpoint agent (`agent/`) — phase 4
+### 2.4 Endpoint agent (`agent/`, Python ≥ 3.11) — phase 4
 
-A small Python process on each test device. It pairs with the controller using
-a short-lived, single-use enrollment code, receives a per-device credential,
-and then exposes only documented diagnostics (interface list, public IP via an
-operator-approved echo endpoint, DNS resolver observation, latency probe,
-authorized capture start/stop). There is no command execution endpoint.
+One agent per test device, installed and started by the device owner (`six-agent`).
+
+* **Gateway.** `strangerx serve` also runs the *agent gateway*: a separate ASGI app on its own
+  port (default 127.0.0.1:8743; `--agent-host 0.0.0.0` for other devices), TLS-only with a
+  self-signed certificate in `<data_dir>/secrets/agent-gateway.{crt,key}`. It serves only the
+  agent WebSocket (`/agent/v1/ws`) and a health check, and rejects any request carrying an
+  `Origin` header (browsers). The dashboard API stays loopback-only.
+* **Pairing.** The operator creates an enrollment for a device (new or already registered):
+  a 120-bit, single-use code valid for 10 minutes, stored as SHA-256, bundled with the gateway
+  URL and the certificate's SHA-256 into an enrollment string (`SIX1-…`). On the device,
+  `six-agent enroll` shows every operation and what it collects, requires the owner's typed
+  consent, generates an Ed25519 key (never leaves the device), pins the certificate *before
+  sending anything*, and proves key possession by signing the server nonce. Re-pairing a device
+  retires its previous agent.
+* **Authentication.** Every connection: server nonce → agent signs
+  `six-agent-v1|auth|nonce|agent_id|cert_sha256`. Binding the certificate means a relayed
+  signature from a TLS interceptor does not verify. Revoked/replaced agents are refused and a
+  connected one is disconnected immediately. Failed attempts are rate-limited per address.
+* **Operations** (`strangerx/agents/ops.py` ↔ `six_agent/ops/`): `system.info`,
+  `net.interfaces`, `net.routes`, `net.dns`, `net.public_ip`, `net.nat`, `net.latency`,
+  `net.stats`. Nothing else exists. The controller validates parameters (DNS hosts and latency
+  URLs must be in scope); the agent re-validates them and refuses operations its owner disabled.
+  Third-party endpoints (IP-echo services, STUN servers) are contacted only if the owner approved
+  them on the device. The only subprocesses are fixed, argument-less read-only tools
+  (`route -n get default`, `scutil --dns`) on macOS.
+* **Jobs.** Requested operations are queued (10-minute TTL), delivered when the agent is
+  connected, re-delivered after a reconnect (all operations are read-only), and results are
+  stored as encrypted evidence, analysed into observations/findings, and published as live
+  `agent.*` events. The device diagnostics view separates device-local facts from what servers,
+  peers, STUN/TURN and the network path can observe.
+* **Transparency on the device.** Every request is printed on the agent's terminal and
+  appended to `~/.six-agent/activity.log`; `six-agent status` and `six-agent run-op` show what
+  is enabled and exactly what an operation returns.
 
 ### 2.5 Browser extension (`extension/`, MV3) — phase 7
 
@@ -114,7 +142,7 @@ Inactive by default; it has no host access to any site until the user starts a r
 
 ## 3. Data model
 
-All tables are created by Alembic migrations `0001_initial` and `0002_browser_capture` (extension tokens, browser-session ownership/status). Key entities:
+All tables are created by Alembic migrations `0001_initial`, `0002_browser_capture` (extension tokens, browser-session ownership/status) and `0003` (agent keys/metadata, enrollment ownership, `agent_jobs`). Key entities:
 
 | Entity | Notes |
 | --- | --- |

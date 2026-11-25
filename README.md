@@ -23,6 +23,11 @@ code is specific to it, and nothing is installed on the target.
   determines the selected candidate pair (never assumes a gathered candidate carries media),
   classifies addresses (public/private/CGNAT/mDNS/EUI-64), and states who can see each candidate
   (this device, remote participant, signaling server, STUN/TURN, network path).
+* **Endpoint agents** (`six-agent`): one per test device, paired with a single-use code and the
+  device owner's consent, authenticated by a device key over TLS with a pinned certificate.
+  They run only eight documented, read-only diagnostics (interfaces, gateway, DNS, public IP,
+  NAT, latency, counters, system info) and show every request on the device. Results separate
+  what stays on the device from what servers and peers can see.
 * **Browser extension** (Chromium MV3): records one tab on one in-scope origin you start it
   on — response headers, cookies (attributes only), WebSocket and WebRTC metadata with live
   `getStats()`, CSP violations, permission requests — with a badge, on-page indicator,
@@ -53,6 +58,19 @@ max intrusiveness, your authorization statement) → add a target → **Assessme
 (`copy(JSON.stringify([...(await pc.getStats()).values()]))` or the webrtc-internals “Create dump”),
 register the device under **Devices**, and import under **WebRTC Analyzer**.
 
+**Endpoint agent** (on each test device):
+
+```bash
+cd agent && python3 -m venv .venv && .venv/bin/pip install -e .
+.venv/bin/six-agent enroll 'SIX1-…'   # from Devices → Pair an endpoint agent; shows what it will do, asks consent
+.venv/bin/six-agent run               # foreground; prints every request; Ctrl-C stops
+```
+
+For devices other than the controller's own machine, start the controller with
+`strangerx serve --agent-host 0.0.0.0` (only the TLS agent channel is exposed). The device owner
+can approve third-party endpoints at enrollment (`--approve-ip-echo https://…`,
+`--approve-stun host:port`) — none are contacted otherwise.
+
 **Browser extension:** `cd extension && npm install && npm run build`, then load `extension/dist`
 via `chrome://extensions` → Developer mode → Load unpacked. Create a pairing token under
 **Devices → Browser extension**, paste it in the extension's options, open the in-scope site and
@@ -63,9 +81,10 @@ Scripted API calls must send `x-six-client: 1` on POST requests (CSRF protection
 ## Test
 
 ```bash
-cd backend && .venv/bin/pytest && .venv/bin/ruff check src tests     # 91 tests
+cd backend && .venv/bin/pytest && .venv/bin/ruff check src tests     # 99 tests
 cd dashboard && npm test && npm run build                             # 11 tests + typecheck/build
 cd extension && npm test && npm run typecheck && npm run e2e          # 9 unit tests + 39 e2e checks in Chromium
+cd agent && .venv/bin/pytest && .venv/bin/python e2e/run_e2e.py       # 13 unit tests + 35 e2e checks (real processes)
 ```
 
 ## Principles

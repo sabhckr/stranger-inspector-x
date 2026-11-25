@@ -10,6 +10,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from strangerx.agents.hub import AgentHub
+from strangerx.agents.tls import ensure_identity
 from strangerx.analyzers.webrtc.analysis import analyze_getstats, analyze_sdp
 from strangerx.analyzers.webrtc.candidates import visibility_for
 from strangerx.analyzers.webrtc.sdp import parse_sdp, redact_sdp
@@ -74,9 +76,13 @@ class Runtime:
         max_workers=4, thread_name_prefix="six-assess"))
     cancels: dict[str, threading.Event] = field(default_factory=dict)
     browser: BrowserIngest = field(init=False)
+    agents: AgentHub = field(init=False)
 
     def __post_init__(self) -> None:
         self.browser = BrowserIngest(self.store, self.bus)
+        self.agents = AgentHub(self.db, self.store, self.bus,
+                               tls=ensure_identity(self.settings.data_dir,
+                                                   self.settings.agent_tls_sans))
 
     @classmethod
     def create(cls, settings: Settings, transport: Any = None, tls_fn: Any = None) -> Runtime:

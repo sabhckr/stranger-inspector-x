@@ -87,7 +87,7 @@ function startLab() {
 // ---------------------------------------------------------------- controller
 async function startController(dataDir) {
   const bin = join(repo, "backend", ".venv", "bin", "strangerx");
-  const proc = spawn(bin, ["serve"], {
+  const proc = spawn(bin, ["serve", "--no-agent-gateway"], {
     env: { ...process.env, SIX_DATA_DIR: dataDir, SIX_BIND_PORT: String(CTRL_PORT) },
     stdio: ["ignore", "pipe", "pipe"],
   });

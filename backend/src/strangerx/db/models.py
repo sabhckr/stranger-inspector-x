@@ -153,19 +153,34 @@ class Endpoint(Base):
 
 
 class Agent(Base):
+    """A paired endpoint agent. It authenticates by signing a per-connection challenge with an
+    Ed25519 key generated on the device; only the public key is stored here."""
+
     __tablename__ = "agents"
     id: Mapped[str] = mapped_column(String(40), primary_key=True)
     endpoint_id: Mapped[str] = mapped_column(ForeignKey("endpoints.id"), index=True)
-    # Hash of the per-device credential; the credential itself is never stored.
-    credential_hash: Mapped[str] = mapped_column(String(128))
-    fingerprint: Mapped[str] = mapped_column(String(128))
-    status: Mapped[str] = mapped_column(String(20), default="paired")  # paired|revoked
+    # Unused since migration 0003 (key-based auth); kept nullable for compatibility.
+    credential_hash: Mapped[str | None] = mapped_column(String(128))
+    fingerprint: Mapped[str] = mapped_column(String(128))  # sha256 of the public key
+    status: Mapped[str] = mapped_column(String(20), default="paired")  # paired|revoked|replaced
     last_seen_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     paired_at: Mapped[datetime] = _ts()
     revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    # Added in migration 0003 (agents & pairing)
+    project_id: Mapped[str | None] = mapped_column(ForeignKey("projects.id"), index=True)
+    public_key: Mapped[str | None] = mapped_column(String(100))  # base64 raw Ed25519
+    hostname: Mapped[str | None] = mapped_column(String(255))
+    platform: Mapped[str | None] = mapped_column(String(100))
+    os_version: Mapped[str | None] = mapped_column(String(200))
+    agent_version: Mapped[str | None] = mapped_column(String(40))
+    capabilities: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    consent: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    last_ip: Mapped[str | None] = mapped_column(String(64))
 
 
 class EnrollmentCode(Base):
+    """Single-use, short-lived pairing code. Only its SHA-256 is stored."""
+
     __tablename__ = "enrollment_codes"
     id: Mapped[str] = mapped_column(String(40), primary_key=True)
     code_hash: Mapped[str] = mapped_column(String(128), unique=True)
@@ -173,6 +188,33 @@ class EnrollmentCode(Base):
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime())
     used_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     created_at: Mapped[datetime] = _ts()
+    # Added in migration 0003
+    project_id: Mapped[str | None] = mapped_column(ForeignKey("projects.id"), index=True)
+    endpoint_id: Mapped[str | None] = mapped_column(ForeignKey("endpoints.id"))
+    agent_id: Mapped[str | None] = mapped_column(ForeignKey("agents.id"))
+    cancelled_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+
+class AgentJob(Base):
+    """One documented diagnostic operation requested from an agent."""
+
+    __tablename__ = "agent_jobs"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    agent_id: Mapped[str] = mapped_column(ForeignKey("agents.id"), index=True)
+    endpoint_id: Mapped[str] = mapped_column(ForeignKey("endpoints.id"), index=True)
+    project_id: Mapped[str | None] = mapped_column(ForeignKey("projects.id"))
+    op: Mapped[str] = mapped_column(String(40))
+    params: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    # queued | sent | done | failed | expired | cancelled
+    status: Mapped[str] = mapped_column(String(20), default="queued")
+    requested_by: Mapped[str] = mapped_column(String(100), default="operator")
+    created_at: Mapped[datetime] = _ts()
+    sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    error: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    evidence_id: Mapped[str | None] = mapped_column(String(80), ForeignKey("evidence.id"))
 
 
 class NetworkInterface(Base):

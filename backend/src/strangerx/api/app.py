@@ -31,6 +31,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from strangerx import __version__
 from strangerx.api import schemas as S
+from strangerx.api.agents import router as agents_router
 from strangerx.api.deps import DB
 from strangerx.api.extension import ext as ext_router
 from strangerx.api.extension import operator as ext_operator_router
@@ -173,7 +174,7 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
                                     "project_id": a.project_id} for a in running],
             "assessments_total": count(Assessment, *awhere),
             "endpoints": count(Endpoint),
-            "connected_agents": 0,  # phase 4: agents do not exist yet; reported honestly as 0
+            "connected_agents": rt.agents.connected_count(),
             "capture_status": {"available": shutil.which("tshark") is not None, "running": 0},
             "findings_by_status": by_status,
             "open_findings_by_severity": sev,
@@ -568,6 +569,7 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
     app.include_router(api)
     app.include_router(ext_operator_router)
     app.include_router(ext_router)
+    app.include_router(agents_router)
     return app
 
 

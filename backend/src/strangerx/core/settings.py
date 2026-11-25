@@ -25,6 +25,16 @@ class Settings(BaseSettings):
     ]
     # Host header allowlist (DNS-rebinding defence for the localhost API).
     allowed_hosts: list[str] = ["localhost", "127.0.0.1", "testserver"]
+    # Agent gateway (TLS WebSocket for endpoint agents). The only listener that may be exposed
+    # beyond loopback; it serves nothing but the authenticated agent channel.
+    agent_gateway_enabled: bool = True
+    agent_gateway_host: str = "127.0.0.1"
+    agent_gateway_port: int = 8743
+    # Address devices should use to reach the gateway (default: detected LAN address when the
+    # gateway listens on all interfaces, otherwise the bind address).
+    agent_gateway_public_host: str | None = None
+    # Extra DNS names / IPs for the gateway certificate (agents pin the fingerprint anyway).
+    agent_tls_sans: list[str] = []
     http_timeout_seconds: float = 15.0
     http_max_body_bytes: int = 2 * 1024 * 1024
     http_max_redirects: int = 10

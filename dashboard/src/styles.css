@@ -190,3 +190,20 @@ pre.evidence { background: var(--bg-0); border: 1px solid var(--line); padding: 
 .badge.rec { color: var(--crit); }
 .tabular { font-variant-numeric: tabular-nums; }
 .btn.small { padding: 3px 8px; font-size: 11px; }
+
+/* agents */
+.notice { border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 10px 12px; }
+.notice.warn { border-color: rgba(245, 176, 65, 0.5); background: rgba(245, 176, 65, 0.06); color: var(--text-1); }
+.badge.ok { color: var(--ok); } .badge.warn { color: var(--warn); } .badge.crit { color: var(--crit); }
+.badge.info { color: var(--accent); } .badge.muted { color: var(--text-2); }
+table.data.clickable tbody tr { cursor: pointer; }
+table.data.clickable tbody tr:hover, table.data.clickable tbody tr:focus-visible { background: var(--bg-2); outline: none; }
+table.data.compact td { padding: 3px 6px; }
+.ops-list { display: grid; gap: 6px; }
+label.check.op { align-items: flex-start; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); }
+label.check.op input { margin-top: 3px; }
+label.check.op.disabled { opacity: 0.55; }
+.diag-col { display: grid; gap: 10px; align-content: start; min-width: 0; }
+.diag-col.observable { border-left: 2px solid var(--privacy); padding-left: 12px; }
+.diag-item { display: grid; gap: 3px; }
+.diag-item .row-flex { justify-content: space-between; }
