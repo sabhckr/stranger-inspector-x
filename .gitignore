@@ -1,0 +1,18 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+# Runtime data: databases, evidence, keys — never commit
+six-data/
+*.db
+*.db-wal
+*.db-shm
+.env
+# Node
+node_modules/
+dist/
+*.tsbuildinfo

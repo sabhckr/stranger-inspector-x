@@ -1,0 +1,119 @@
+{
+ "getUserMedia": [],
+ "UserAgent": "Mozilla/5.0 (fixture)",
+ "PeerConnections": {
+  "12345-1": {
+   "url": "https://app.example.test/room",
+   "rtcConfiguration": "{}",
+   "stats": {
+    "T01-dtlsState": {
+     "statsType": "transport",
+     "startTime": "2026-11-25T10:00:00Z",
+     "endTime": "2026-11-25T10:00:05Z",
+     "values": "[\"new\", \"connecting\", \"connected\"]"
+    },
+    "T01-iceState": {
+     "statsType": "transport",
+     "startTime": "2026-11-25T10:00:00Z",
+     "endTime": "2026-11-25T10:00:05Z",
+     "values": "[\"checking\", \"connected\"]"
+    },
+    "T01-selectedCandidatePairId": {
+     "statsType": "transport",
+     "startTime": "2026-11-25T10:00:00Z",
+     "endTime": "2026-11-25T10:00:05Z",
+     "values": "[\"CP9\"]"
+    },
+    "T01-tlsVersion": {
+     "statsType": "transport",
+     "startTime": "2026-11-25T10:00:00Z",
+     "endTime": "2026-11-25T10:00:05Z",
+     "values": "[\"FEFD\"]"
+    },
+    "L9-candidateType": {
+     "statsType": "local-candidate",
+     "startTime": "2026-11-25T10:00:00Z",
+     "endTime": "2026-11-25T10:00:05Z",
+     "values": "[\"prflx\"]"
+    },
+    "L9-protocol": {
+     "statsType": "local-candidate",
+     "startTime": "2026-11-25T10:00:00Z",
+     "endTime": "2026-11-25T10:00:05Z",
+     "values": "[\"udp\"]"
+    },
+    "L9-address": {
+     "statsType": "local-candidate",
+     "startTime": "2026-11-25T10:00:00Z",
+     "endTime": "2026-11-25T10:00:05Z",
+     "values": "[\"198.51.100.77\"]"
+    },
+    "L9-port": {
+     "statsType": "local-candidate",
+     "startTime": "2026-11-25T10:00:00Z",
+     "endTime": "2026-11-25T10:00:05Z",
+     "values": "[40000]"
+    },
+    "R9-candidateType": {
+     "statsType": "remote-candidate",
+     "startTime": "2026-11-25T10:00:00Z",
+     "endTime": "2026-11-25T10:00:05Z",
+     "values": "[\"host\"]"
+    },
+    "R9-protocol": {
+     "statsType": "remote-candidate",
+     "startTime": "2026-11-25T10:00:00Z",
+     "endTime": "2026-11-25T10:00:05Z",
+     "values": "[\"udp\"]"
+    },
+    "R9-address": {
+     "statsType": "remote-candidate",
+     "startTime": "2026-11-25T10:00:00Z",
+     "endTime": "2026-11-25T10:00:05Z",
+     "values": "[\"203.0.113.9\"]"
+    },
+    "R9-port": {
+     "statsType": "remote-candidate",
+     "startTime": "2026-11-25T10:00:00Z",
+     "endTime": "2026-11-25T10:00:05Z",
+     "values": "[41000]"
+    },
+    "CP9-localCandidateId": {
+     "statsType": "candidate-pair",
+     "startTime": "2026-11-25T10:00:00Z",
+     "endTime": "2026-11-25T10:00:05Z",
+     "values": "[\"L9\"]"
+    },
+    "CP9-remoteCandidateId": {
+     "statsType": "candidate-pair",
+     "startTime": "2026-11-25T10:00:00Z",
+     "endTime": "2026-11-25T10:00:05Z",
+     "values": "[\"R9\"]"
+    },
+    "CP9-state": {
+     "statsType": "candidate-pair",
+     "startTime": "2026-11-25T10:00:00Z",
+     "endTime": "2026-11-25T10:00:05Z",
+     "values": "[\"in-progress\", \"succeeded\"]"
+    },
+    "CP9-nominated": {
+     "statsType": "candidate-pair",
+     "startTime": "2026-11-25T10:00:00Z",
+     "endTime": "2026-11-25T10:00:05Z",
+     "values": "[false, true]"
+    },
+    "CP9-currentRoundTripTime": {
+     "statsType": "candidate-pair",
+     "startTime": "2026-11-25T10:00:00Z",
+     "endTime": "2026-11-25T10:00:05Z",
+     "values": "[0.05, 0.031]"
+    },
+    "garbage-series": {
+     "statsType": "transport",
+     "values": "not json"
+    }
+   },
+   "updateLog": []
+  }
+ }
+}

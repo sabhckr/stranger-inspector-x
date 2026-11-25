@@ -1,0 +1,50 @@
+# Stranger Inspector X — Threat Model
+
+SIX is itself security-sensitive: it holds evidence about a live system,
+credentials for paired devices, and the ability to send traffic to targets.
+This document lists what we protect, from whom, and the control for each risk.
+
+## Assets
+
+| Asset | Why it matters |
+| --- | --- |
+| Evidence store | May contain IP addresses, headers, WebRTC candidates of test devices and test accounts |
+| Scope authorizations | Define what SIX is *allowed* to touch; tampering would widen the blast radius |
+| Agent credentials | A stolen credential lets an attacker impersonate a test device or request diagnostics |
+| Audit log | Proves what SIX did and when |
+| Controller API | Can start assessments that send traffic |
+
+## Actors
+
+* **Operator** — trusted, authenticated locally.
+* **Paired endpoint agent** — trusted only for its own device's diagnostics.
+* **Browser extension** — trusted only for allowlisted-domain metadata.
+* **Target application** — untrusted. Its responses are hostile input (huge headers, malformed cookies, script in error pages, redirect loops).
+* **Network attacker** between agent and controller.
+* **Other local software / websites** on the operator's machine that might call the localhost API.
+* **AI provider** — untrusted output; may hallucinate or be prompt-injected by content captured from the target.
+
+## Threats and controls
+
+| # | Threat | Control | Status |
+| --- | --- | --- | --- |
+| T1 | Assessment sends traffic to a host outside the authorization (typo, redirect to third party, DNS rebinding) | `ScopeGuard.require()` before every request **and on every redirect hop**; redirects are followed manually; out-of-scope hops are recorded, not fetched | phase 2 ✔ |
+| T2 | Destructive testing on production | Collector `intrusiveness` vs authorization `max_intrusiveness`; `intrusive` requires `environment=staging` | phase 2 ✔ |
+| T3 | Hostile target response exhausts memory or injects into UI | Response body size cap; bodies stored as evidence, never rendered as HTML by the dashboard; headers length-bounded | phase 2 ✔ |
+| T4 | Evidence tampering | Content-addressed SHA-256 store, read-only files, `/api/evidence/{id}/verify`; append-only audit chain | phase 2 ✔ |
+| T5 | Evidence disclosure at rest | AES-256-GCM encryption for evidence marked sensitive; key in `<data>/secrets/evidence.key` mode 0600 | phase 2 ✔ (key in OS keychain: phase 12) |
+| T6 | Secrets leak into logs/reports | Cookie values and `Authorization`/`Set-Cookie`/token-like headers are redacted before persistence; only attributes are analysed | phase 2 ✔ |
+| T7 | Cross-site request to the localhost controller (CSRF/DNS rebinding from a website) | API bound to 127.0.0.1; strict CORS allowlist; `Host` header allowlist; operator token required for state-changing calls | phase 2: host + CORS ✔, token: phase 4 |
+| T8 | Rogue device pairs as an agent | Single-use enrollment code, 10-minute TTL, operator confirms device fingerprint; per-device credential; revocation | phase 4 |
+| T9 | MITM between agent and controller | TLS with pinned controller certificate fingerprint delivered during pairing | phase 4 |
+| T10 | Agent abused as remote shell | Agents implement a closed set of named operations; no exec/shell endpoint exists; operation arguments are schema-validated | phase 4 (by design) |
+| T11 | Extension monitors unrelated browsing | Host permissions requested at runtime per allowlisted domain; collection off by default; visible badge; pause/stop | phase 7 |
+| T12 | AI invents findings or is prompt-injected by captured content | AI output is advisory, cannot change finding status, must cite evidence ids which are validated; captured content is passed as quoted data | phase 10 |
+| T13 | Unverified suspicion reported as confirmed | Finding status machine; only verification records confirm; reports label status explicitly | phase 2 ✔ |
+| T14 | Packet capture records unrelated traffic | Capture filters derived from scope; capture indicator; operator-initiated only | phase 5 |
+
+## Out of scope for SIX (will not be built)
+
+Stealth, persistence, credential theft, session hijacking, arbitrary command
+execution, destructive payloads, unrestricted exploitation of live sites,
+CAPTCHA/bot-detection bypass.

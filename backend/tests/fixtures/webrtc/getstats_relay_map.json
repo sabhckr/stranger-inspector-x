@@ -1,0 +1,14 @@
+{
+  "T1": {"id": "T1", "type": "transport", "dtlsState": "connected", "iceState": "connected",
+         "selectedCandidatePairId": "CP1", "tlsVersion": "FEFD", "srtpCipher": "AEAD_AES_128_GCM"},
+  "L1": {"id": "L1", "type": "local-candidate", "candidateType": "relay", "protocol": "udp",
+         "address": "192.0.2.10", "port": 49152, "relayProtocol": "udp",
+         "url": "turn:turn.example.org:3478?transport=udp"},
+  "L2": {"id": "L2", "type": "local-candidate", "candidateType": "host", "protocol": "udp",
+         "address": "a1b2c3d4-0000-4000-8000-000000000001.local", "port": 50000},
+  "R1": {"id": "R1", "type": "remote-candidate", "candidateType": "relay", "protocol": "udp",
+         "address": "192.0.2.11", "port": 49153},
+  "CP1": {"id": "CP1", "type": "candidate-pair", "localCandidateId": "L1",
+          "remoteCandidateId": "R1", "state": "succeeded", "nominated": true,
+          "currentRoundTripTime": 0.09}
+}
