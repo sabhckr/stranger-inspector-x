@@ -86,6 +86,54 @@ press **Start recording** in the popup.
 
 Scripted API calls must send `x-six-client: 1` on POST requests (CSRF protection).
 
+### Packet capture
+
+Needs Wireshark's command-line tools on the controller (`brew install wireshark`). Live capture
+also needs permission to open capture devices: on macOS `brew install --cask wireshark-chmodbpf`
+(administrator password), then log out and in; on Linux give `dumpcap` `cap_net_raw,cap_net_admin`.
+Without it the dashboard says so and shows this fix.
+
+**Scope first.** Captures record only hosts in the project's scope. Use exact host names in the
+authorization (wildcards cannot be resolved ahead of a capture) and list the application's ports
+(e.g. `443` and the TURN port): a host authorized for any port has *every* service on its
+addresses recorded — on loopback or a private address that includes unrelated local services,
+and the preview warns about it.
+
+**Live capture** — **Network Intelligence** with the project selected:
+
+1. Choose an interface (`en0` Wi-Fi, `lo0` local servers); it should say the user can capture on it.
+2. Tick the hosts to record. The preview shows their addresses, "ports … only" / "any port", and
+   the exact capture filter.
+3. Optional, each with a note on what extra it brings in: plaintext DNS, STUN/TURN messages, or a
+   recorded WebRTC session's peer/relay addresses (captures and attributes a call's media path).
+4. Set the time and size limits and press **Start capture**. Live packet/byte counts update in
+   the capture list; **Stop** or the limit ends it, and analysis starts automatically.
+
+**Import** — drop a `.pcap`/`.pcapng` on **Import PCAP / PCAPNG** (optionally naming the device
+that recorded it). Compressed files must be decompressed first.
+
+**On another device** — the device owner enables it once and restarts the agent:
+
+```bash
+.venv/bin/six-agent config --enable capture.packets
+```
+
+Then in **Devices** open the device, tick **Packet capture (opt-in)**, choose hosts and duration
+(≤120 s) and press **Run selected**. The device prints `● CAPTURING …` while it records; follow
+**Open capture →** in its request list. The device needs the same capture permission.
+
+**Reading a capture** — the detail view shows packets, in-scope flows and a count of out-of-scope
+traffic (counted, never stored); a timeline of aggregated activity; where it came from, the
+filter, what the controller's scope re-check removed, and the evidence id with its SHA-256; per
+flow the observable metadata (TLS version/SNI/ALPN, HTTP/2 or HTTP/3, TCP RTT and retransmissions,
+STUN/TURN addresses, WebRTC media path, loss and jitter); and paginated packet metadata.
+Encrypted payloads are never shown as content. Issues (plaintext HTTP, old TLS, a peer address
+visible on the wire, …) appear under **Vulnerabilities** with their confidence status.
+
+For a WebRTC call, import its `getStats` export in **WebRTC Analyzer** first, then pick that
+session under "Add a recorded WebRTC session's peer/relay addresses" so the media traffic is
+captured and linked to the call.
+
 ## Test
 
 ```bash
