@@ -47,6 +47,10 @@ def _reproduction(rule: Rule, obs: Obs) -> str:
         return (f"On the test device ({obs.observed_by or 'unspecified endpoint'}), run the agent "
                 f"operation that produced the linked evidence (e.g. `six-agent run-op "
                 f"net.interfaces`) and inspect the reported addresses. Asset: {obs.asset}.")
+    if rule.method == "packet_capture":
+        return (f"Capture traffic on the observing device ({obs.observed_by or 'controller'}) "
+                f"while using the target app (SIX live capture or a Wireshark PCAPNG import) and "
+                f"inspect the flows referenced in the linked capture evidence. Asset: {obs.asset}.")
     if rule.method == "controlled_validation":
         return (f"Send the same request recorded in the evidence to {obs.asset} with the probe "
                 f"Origin shown in the observed data and compare Access-Control-* response headers.")

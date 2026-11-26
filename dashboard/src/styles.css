@@ -207,3 +207,10 @@ label.check.op.disabled { opacity: 0.55; }
 .diag-col.observable { border-left: 2px solid var(--privacy); padding-left: 12px; }
 .diag-item { display: grid; gap: 3px; }
 .diag-item .row-flex { justify-content: space-between; }
+
+/* packet capture */
+.dropzone { display: grid; place-items: center; min-height: 96px; border: 1px dashed var(--line-strong); border-radius: var(--radius); color: var(--text-1); cursor: pointer; padding: 12px; text-align: center; }
+.dropzone.over { border-color: var(--accent); background: var(--accent-glow); }
+.dropzone input { display: none; }
+td.num, th.num { text-align: right; }
+.badge .dot { width: 6px; height: 6px; }

@@ -133,3 +133,40 @@ def test_state_files_are_private(tmp_path):
     os.chmod(d / "device.key", 0o644)
     with pytest.raises(ConfigError, match="readable by other users"):
         load_key(d)
+
+
+def test_capture_is_opt_in_and_validated():
+    from six_agent.ops import OPT_IN
+    from six_agent.ops.capture import build_filter
+
+    assert "capture.packets" in OPT_IN
+    with pytest.raises(OpError) as e:
+        run("capture.packets", {"hosts": ["lab.test"]}, sorted(set(OPS) - OPT_IN), {})
+    assert e.value.code == "capability_disabled"
+    for params in ({"hosts": []}, {"hosts": ["h"] * 17}, {"hosts": ["a b"]},
+                   {"hosts": ["lab.test"], "duration_s": 121},
+                   {"hosts": ["lab.test"], "max_kb": 20_001},
+                   {"hosts": ["lab.test"], "filter": "tcp"}):
+        with pytest.raises(OpError):
+            validate("capture.packets", params)
+    ok = validate("capture.packets", {"hosts": ["Lab.Test."]})
+    assert ok["hosts"] == ["lab.test"] and ok["duration_s"] <= 120
+    # the filter is built from parsed addresses only; anything else is rejected
+    assert build_filter(["192.0.2.1", "2001:db8::1"], False) == "host 192.0.2.1 or host 2001:db8::1"
+    assert "0x2112a442" in build_filter(["192.0.2.1"], True)
+    with pytest.raises(ValueError):
+        build_filter(["192.0.2.1 or port 22"], False)
+    with pytest.raises(OpError):
+        build_filter([], False)
+
+
+def test_capture_failure_is_explained_without_gui_advice():
+    from six_agent.ops.capture import explain_failure
+
+    err = ("Capturing on 'Wi-Fi: en0'\ndumpcap: You do not have permission to capture on device "
+           "\"en0\".\n((cannot open BPF device) /dev/bpf0: Permission denied)\nPlease check...\n\n"
+           "If you installed Wireshark using the package from wireshark.org, close this dialog and click")
+    code, msg = explain_failure(err, "en0")
+    assert code == "capture_permission_denied" and "ChmodBPF" in msg and "dialog" not in msg
+    assert explain_failure("dumpcap: There is no device named \"zz0\".", "zz0") == \
+        ("capture_failed", "There is no device named \"zz0\".")

@@ -119,13 +119,13 @@ export interface Finding {
 }
 export interface FindingDetail extends Finding { evidence: Evidence[]; observations: Observation[]; verifications: Verification[] }
 export interface SixEvent {
-  id: string; ts: string; assessment_id: string | null; endpoint_id: string | null; channel: "telemetry" | "finding";
+  id: string; ts: string; assessment_id: string | null; endpoint_id: string | null; channel: "telemetry" | "finding" | "pulse";
   kind: string; severity: string; summary: string; data: Record<string, unknown>; evidence_ids: string[];
 }
 export interface Overview {
   projects: number; active_assessments: { id: string; name: string; started_at: string; project_id: string }[];
   assessments_total: number; endpoints: number; connected_agents: number;
-  capture_status: { available: boolean; running: number };
+  capture_status: { available: boolean; live_available: boolean; running: number; captures: number };
   findings_by_status: Record<string, number>; open_findings_by_severity: Record<string, number>;
   confirmed_findings: number; potential_findings: number; privacy_observations: number; evidence_count: number;
   webrtc_sessions: number; browser_sessions_active: number; task_health: Record<string, number>; live_subscribers: number;
@@ -191,3 +191,30 @@ export interface Diagnostics {
     note: string;
   };
 }
+
+export interface CaptureTools { tshark: string | null; tshark_version: string | null; dumpcap: string | null; dumpcap_version: string | null; can_analyze: boolean; can_capture: boolean; problems: string[] }
+export interface CaptureInterface { name: string; friendly_name: string | null; addresses: string[]; loopback: boolean }
+export interface InterfaceAccess { ok: boolean; interface: string; code?: string; message?: string; hint?: string; tool_output?: string }
+export interface CapturePlan {
+  available_hosts: string[]; hosts: Record<string, string[]>; unresolved: string[]; wildcards: string[];
+  peer_addresses: string[]; include_dns: boolean; include_stun: boolean; filter: string;
+}
+export interface Capture {
+  id: string; project_id: string | null; endpoint_id: string | null; source: "live" | "import" | "agent"; label: string | null;
+  interface: string | null; capture_filter: string | null; request: Record<string, any>;
+  status: "starting" | "running" | "stopping" | "stopped" | "imported" | "interrupted" | "failed";
+  analysis_status: "pending" | "running" | "done" | "failed" | "unavailable";
+  evidence_id: string | null; file_info: Record<string, any>; packet_count: number | null; byte_count: number | null;
+  summary: Record<string, any>; error: { code: string; message: string; hint?: string | null } | null;
+  requested_by: string; started_at: string; stopped_at: string | null;
+}
+export interface CaptureFlow {
+  id: string; transport: string; client: string; client_port: number | null; server: string; server_port: number | null;
+  app_protocol: string; attribution: "in_scope" | "webrtc_session" | "webrtc_unattributed"; scope_host: string | null;
+  packets: number; bytes: number; first_ts: string; last_ts: string; meta: Record<string, any>;
+}
+export interface CapturePacket {
+  id: string; flow_id: string | null; frame_no: number; ts: string; protocol: string; src: string | null; dst: string | null;
+  length: number; info: Record<string, any> | null;
+}
+export interface Page<T> { total: number; offset: number; items: T[] }

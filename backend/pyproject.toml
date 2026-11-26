@@ -44,3 +44,5 @@ ignore = ["S101", "RUF012"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S", "E501", "RUF015"]
 "src/strangerx/db/migrations/**" = ["E501", "W291", "I001"]
+# Wireshark tools run with fixed argument vectors (no shell); arguments are validated first.
+"src/strangerx/capture/{tools,dissect,service}.py" = ["S603"]

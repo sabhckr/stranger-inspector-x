@@ -126,6 +126,18 @@ class EventBus:
         self._fanout(payload)
         return payload
 
+    def pulse(self, *, kind: str, summary: str, data: dict[str, Any],
+              endpoint_id: str | None = None) -> None:
+        """Live, *not persisted* status (e.g. a running capture's real packet counter).
+
+        Delivered on the droppable telemetry queue with channel ``pulse``; clients show the
+        latest value and never add pulses to the event timeline.
+        """
+        self._fanout({"id": new_id("pulse"), "ts": utcnow().isoformat(), "assessment_id": None,
+                      "endpoint_id": endpoint_id, "channel": "pulse", "kind": kind,
+                      "severity": "info", "summary": summary[:500], "data": data,
+                      "evidence_ids": []})
+
     def _fanout(self, payload: dict[str, Any]) -> None:
         with self._lock:
             subs = list(self._subs)

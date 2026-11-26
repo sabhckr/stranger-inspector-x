@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 import platform
-import shutil
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -32,6 +31,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from strangerx import __version__
 from strangerx.api import schemas as S
 from strangerx.api.agents import router as agents_router
+from strangerx.api.captures import router as captures_router
 from strangerx.api.deps import DB
 from strangerx.api.extension import ext as ext_router
 from strangerx.api.extension import operator as ext_operator_router
@@ -44,6 +44,7 @@ from strangerx.db.models import (
     Assessment,
     BrowserSession,
     CandidatePair,
+    Capture,
     Endpoint,
     Event,
     Evidence,
@@ -72,7 +73,9 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         rt.bus.bind_loop(asyncio.get_running_loop())
+        await asyncio.to_thread(rt.captures.recover)
         yield
+        await asyncio.to_thread(rt.captures.shutdown)
         rt.pool.shutdown(wait=False, cancel_futures=True)
 
     app = FastAPI(title="Stranger Inspector X", version=__version__, lifespan=lifespan,
@@ -133,13 +136,16 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
         check("evidence_store_writable", lambda: (
             (rt.store.root.exists() and _writable(rt.store.root)), str(rt.store.root)))
         check("audit_chain", lambda: (lambda r: (r["ok"], r))(audit.verify(s)))
-        tshark = shutil.which("tshark")
-        check("tshark", lambda: (tshark is not None,
-                                 tshark or "not installed — packet capture (phase 5) unavailable"))
+        tl = rt.captures.tools()
+        check("tshark", lambda: (tl.can_analyze, f"{tl.tshark} {tl.tshark_version}"
+                                 if tl.can_analyze else "not installed — capture analysis "
+                                 "unavailable (install Wireshark's command-line tools)"))
+        check("dumpcap", lambda: (tl.can_capture, f"{tl.dumpcap} {tl.dumpcap_version}"
+                                  if tl.can_capture else "not installed — live capture unavailable"))
         check("event_subscribers", lambda: (True, rt.bus.subscriber_count))
         return {"version": __version__, "python": sys.version.split()[0],
                 "platform": platform.platform(), "checks": checks,
-                "ok": all(c["ok"] for c in checks if c["name"] != "tshark")}
+                "ok": all(c["ok"] for c in checks if c["name"] not in ("tshark", "dumpcap"))}
 
     @api.get("/modules", response_model=list[S.ModuleInfo])
     def modules() -> list[S.ModuleInfo]:
@@ -175,7 +181,11 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
             "assessments_total": count(Assessment, *awhere),
             "endpoints": count(Endpoint),
             "connected_agents": rt.agents.connected_count(),
-            "capture_status": {"available": shutil.which("tshark") is not None, "running": 0},
+            "capture_status": {
+                "available": rt.captures.tools().can_analyze,
+                "live_available": rt.captures.tools().can_capture,
+                "running": len(rt.captures.live),
+                "captures": s.scalar(select(func.count()).select_from(Capture)) or 0},
             "findings_by_status": by_status,
             "open_findings_by_severity": sev,
             "confirmed_findings": by_status.get("confirmed", 0),
@@ -570,6 +580,7 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
     app.include_router(ext_operator_router)
     app.include_router(ext_router)
     app.include_router(agents_router)
+    app.include_router(captures_router)
     return app
 
 

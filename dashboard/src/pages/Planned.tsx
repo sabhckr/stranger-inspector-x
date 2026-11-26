@@ -1,10 +1,6 @@
 import { PhaseNotice } from "../components/ui";
 
 const TEXT = {
-  network: {
-    title: "Network Intelligence", phase: 5,
-    body: "Interface discovery, TShark-driven captures with scope-derived filters, PCAP/PCAPNG import, DNS/TLS/QUIC/STUN/TURN metadata extraction and correlation with browser events. TShark is not installed on this machine yet (see Settings → Health checks).",
-  },
   ai: {
     title: "AI Investigator", phase: 10,
     body: "A provider-independent assistant that explains and correlates stored evidence. Every answer must cite evidence ids, which the controller validates; it can never change a finding's status. The platform works fully without it.",

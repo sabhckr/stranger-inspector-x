@@ -10,6 +10,7 @@ import asyncio
 import base64
 import hashlib
 import json
+import os
 import secrets
 import threading
 import time
@@ -27,6 +28,7 @@ from strangerx.agents.ops import OPS
 from strangerx.agents.protocol import auth_message, key_fingerprint
 from strangerx.agents.tls import TlsIdentity
 from strangerx.core import audit
+from strangerx.core.errors import SixError
 from strangerx.core.ids import new_id, utcnow
 from strangerx.core.redact import redact_mapping
 from strangerx.db.models import Agent, AgentJob, Endpoint, EnrollmentCode
@@ -76,6 +78,19 @@ class Conn:
 
 
 @dataclass
+class Upload:
+    """A file an agent is streaming for one job (chunks arrive before the result)."""
+
+    agent_id: str
+    path: Any
+    limit: int
+    size: int = 0
+    next_seq: int = 0
+    complete: bool = False
+    error: str | None = None
+
+
+@dataclass
 class AgentHub:
     db: Database
     store: EvidenceStore
@@ -85,6 +100,8 @@ class AgentHub:
     _conns: dict[str, Conn] = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _failures: dict[str, list[float]] = field(default_factory=dict)
+    captures: Any = None  # CaptureService, set by the runtime (agent capture uploads)
+    _uploads: dict[str, Upload] = field(default_factory=dict)
 
     # ------------------------------------------------------------------ registry
     def is_connected(self, agent_id: str) -> bool:
@@ -233,6 +250,7 @@ class AgentHub:
             self.send_pending(s, conn.agent_id)
 
     def on_disconnected(self, conn: Conn, reason: str) -> None:
+        self._drop_uploads(conn.agent_id)
         with self.db.session() as s:
             a = s.get(Agent, conn.agent_id)
             if a is not None:
@@ -286,6 +304,72 @@ class AgentHub:
                 continue
             self._dispatch(s, job)  # re-sending a 'sent' job is safe: every op is read-only
 
+    # ------------------------------------------------------------------ file uploads (captures)
+    def handle_chunk(self, conn: Conn, msg: dict[str, Any]) -> None:
+        job_id, seq = str(msg.get("id", "")), msg.get("seq")
+        with self._lock:
+            up = self._uploads.get(job_id)
+        if up is None:
+            with self.db.session() as s:
+                job = s.get(AgentJob, job_id)
+                if job is None or job.agent_id != conn.agent_id or job.status != "sent" or \
+                        job.op != "capture.packets" or self.captures is None:
+                    return  # unsolicited upload: ignore
+                limit = (int(job.params.get("max_kb", 0)) + 64) * 1024
+            path = self.captures.work / f"agent-{job_id}.part"
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            os.close(fd)
+            up = Upload(conn.agent_id, path, limit)
+            with self._lock:
+                self._uploads[job_id] = up
+        if up.agent_id != conn.agent_id or up.error or up.complete:
+            return
+        try:
+            data = base64.b64decode(str(msg.get("data", "")), validate=True)
+        except ValueError:
+            up.error = "chunk is not valid base64"
+            return
+        if seq != up.next_seq:
+            up.error = f"chunk {seq} out of order (expected {up.next_seq})"
+            return
+        if up.size + len(data) > up.limit:
+            up.error = "upload exceeds the job's size limit"
+            return
+        with open(up.path, "ab") as fh:
+            fh.write(data)
+        up.size += len(data)
+        up.next_seq += 1
+        up.complete = bool(msg.get("last"))
+
+    def _take_upload(self, job_id: str) -> Upload | None:
+        with self._lock:
+            return self._uploads.pop(job_id, None)
+
+    def _drop_uploads(self, agent_id: str) -> None:
+        with self._lock:
+            mine = [k for k, u in self._uploads.items() if u.agent_id == agent_id]
+            ups = [self._uploads.pop(k) for k in mine]
+        for u in ups:
+            u.path.unlink(missing_ok=True)
+
+    def _finish_capture_upload(self, s: Session, job: AgentJob, data: dict[str, Any]) -> str:
+        """Verify the streamed file against the result and hand it to the capture pipeline."""
+        up = self._take_upload(job.id)
+        meta = data.get("file") or {}
+        try:
+            if up is None or not up.complete:
+                raise ValueError(up.error if up and up.error else "no complete file was uploaded")
+            if up.error:
+                raise ValueError(up.error)
+            digest = hashlib.sha256(up.path.read_bytes()).hexdigest()
+            if digest != meta.get("sha256") or up.size != meta.get("size"):
+                raise ValueError("uploaded file does not match the size/SHA-256 the agent reported")
+            cap = self.captures.ingest_agent_capture(s, job, up.path, data)
+            return str(cap.id)
+        finally:
+            if up is not None:
+                up.path.unlink(missing_ok=True)
+
     def handle_result(self, conn: Conn, msg: dict[str, Any]) -> None:
         job_id = str(msg.get("id", ""))
         with self.db.session() as s:
@@ -296,6 +380,8 @@ class AgentHub:
             label = ep.label if ep else job.endpoint_id
             now = utcnow()
             if not msg.get("ok"):
+                if (up := self._take_upload(job.id)) is not None:
+                    up.path.unlink(missing_ok=True)
                 err = msg.get("error") or {}
                 job.status, job.finished_at = "failed", now
                 job.error = {"code": str(err.get("code", "error"))[:60],
@@ -315,6 +401,21 @@ class AgentHub:
                     "source": "controller", "ip": conn.observed_ip,
                     "note": "address the controller saw this agent connect from; it is the public "
                             "address only when the controller is reached over the internet"})
+            if job.op == "capture.packets":
+                try:
+                    data["capture_id"] = self._finish_capture_upload(s, job, data)
+                except (ValueError, OSError, SixError) as exc:
+                    s.rollback()
+                    job = s.get(AgentJob, job_id)
+                    assert job is not None
+                    job.status, job.finished_at = "failed", now
+                    job.error = {"code": "upload_rejected", "message": str(exc)[:500]}
+                    s.commit()
+                    self.bus.publish(s, kind="agent.job.failed", endpoint_id=job.endpoint_id,
+                                     severity="medium",
+                                     summary=f"Packet capture from {label} rejected: {exc}",
+                                     data={"job_id": job.id, "op": job.op, "error": job.error})
+                    return
             data = redact_mapping(data)
             blob = json.dumps({"job_id": job.id, "agent_id": job.agent_id, "op": job.op,
                                "params": job.params, "data": data}, default=str,

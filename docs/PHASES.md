@@ -10,7 +10,7 @@ pretending otherwise).
 | 2 | Backend, database, migrations, API contracts | done |
 | 3 | Web dashboard (done) · Tauri desktop shell (planned — Rust toolchain not installed) | partial |
 | 4 | Endpoint agents, authenticated pairing | done (macOS + Linux; Windows routes/DNS planned) |
-| 5 | Network discovery, packet capture, PCAP import | planned (TShark not installed) |
+| 5 | Network discovery, packet capture, PCAP import | done — live capture on real interfaces verified only up to the permission check (needs ChmodBPF, see limitations) |
 | 6 | WebRTC intelligence | partial — import & analysis done; live in-browser capture via the extension done; Playwright-driven two-device call capture planned |
 | 7 | Browser extension (MV3) | done (Chromium; Firefox build planned) |
 | 8 | Application security modules | partial — HTTP surface + CORS probe done; auth/session/authz/API modules planned |
@@ -64,8 +64,34 @@ pretending otherwise).
 | A result for another agent's job is ignored | `test_offline_queue_expiry_and_foreign_results` |
 | Every operation is visible on the device (terminal + activity.log, 0600 state files) | e2e activity-log and permission checks; `test_state_files_are_private` |
 
-Run: `cd agent && .venv/bin/pytest && .venv/bin/python e2e/run_e2e.py` (35 checks: a real
-controller with the TLS gateway, two real agent processes, local STUN servers and a local target).
+Run: `cd agent && .venv/bin/pytest && .venv/bin/python e2e/run_e2e.py` (46 checks: a real
+controller with the TLS gateway, two real agent processes, local STUN servers and a local target;
+includes the phase 5 device-capture checks).
+
+## Phase 5 (network discovery, packet capture) — acceptance criteria (met)
+
+Tools: Wireshark 4.6 command-line tools (`tshark`, `dumpcap`, `capinfos`). Test input is the
+synthetic, protocol-correct scenario in `backend/tests/support/pcapgen.py` (documentation address
+ranges): DNS, TLS 1.3/1.0, QUIC v1 Initial, plaintext HTTP, STUN binding, TURN allocation with a
+REST-style username, ICE check, DTLS and RTP — plus out-of-scope DNS/TLS that must never be stored.
+
+| Criterion | Verified by |
+| --- | --- |
+| Interfaces are discovered; access is checked before a capture starts and a missing permission is explained with the OS-specific fix, never faked | `test_live_capture_permission_denied_is_explained`, `test_real_interface_access_check_reports_permissions` (real `/dev/bpf*`); dashboard access check |
+| A live capture can only start for addresses resolved from in-scope hosts (plus opt-in DNS / STUN cookie / recorded WebRTC candidates); the BPF filter is built only from parsed IP addresses; limits on duration, size and packets | `test_scope_filter_is_built_only_from_validated_addresses`, `test_live_capture_enforces_scope_filter_and_stops` (out-of-scope plan → 403, unknown interface → 422) |
+| Before a file becomes evidence the controller re-applies the scope with TShark (sources such as pipes ignore capture filters) and records what it removed | `test_live_capture_enforces_scope_filter_and_stops` (`packets_removed > 0`); agent e2e `controller re-applied the scope` |
+| Start/stop with live counters (real dumpcap progress, aggregated once per second, not per packet) | `test_live_capture_enforces_scope_filter_and_stops`; `dashboard/src/lib/live.test.ts` (pulses kept off the timeline) |
+| PCAP/PCAPNG import (drag and drop) is validated before storing; invalid and compressed files are rejected with a reason; incomplete captures keep their complete records and are flagged | `test_import_rejects_invalid_and_keeps_incomplete`, `test_pcapfile_formats_and_errors` |
+| Captures are immutable, encrypted, SHA-256-addressed evidence; no plaintext working file is left behind | `test_import_analysis_attribution_privacy_and_findings`, live and agent tests (`no plaintext left`) |
+| Analysis: DNS (resolver, consistency, plaintext), TLS version/SNI/ALPN, HTTP/1.1, HTTP/2 (ALPN), HTTP/3/QUIC, TCP handshake/retransmissions/RTT, UDP, STUN reflexive address, TURN allocation, ICE checks, DTLS/RTP media path, per-flow loss/jitter | `test_import_analysis_attribution_privacy_and_findings` |
+| Only flows attributable to the scope or a recorded WebRTC session are stored; out-of-scope names, URLs and the TURN username value are never stored; encrypted payloads are labelled as such, never shown as content | same test (`_all_text` sweep of every table and non-pcap evidence) |
+| Packet observations correlate with browser-level data: candidate addresses from a recorded WebRTC session attribute flows; a selected pair is never assumed from a candidate | same test (`webrtc_session` attribution, SIX-RTC-005 stays `needs_verification`) |
+| Findings go through the normal engine with honest status: SIX-TLS-003, SIX-NET-001 confirmed; SIX-PRIV-031 potential; SIX-RTC-005 needs verification; re-analysis is idempotent | same test |
+| No TShark → analysis reported `unavailable`, capture endpoints answer 503 with a reason | `test_capture_tools_missing_is_reported_not_faked` |
+| Interrupted captures (controller crash) are recovered on restart and the partial file is ingested | `test_recovery_ingests_interrupted_capture` |
+| Device capture (`capture.packets`) is opt-in on the device, limited to in-scope hosts resolved on the device (≤120 s, ≤20 MB), visible on the device, streamed in ordered chunks whose size and SHA-256 are verified; tampered, oversized, out-of-order and unsolicited uploads are rejected; partial uploads are deleted on disconnect | `backend/tests/integration/test_agent_capture.py`; `agent/tests/test_ops.py::test_capture_is_opt_in_and_validated`; agent e2e (real dumpcap reading a named pipe, then the real default interface) |
+
+Run: `cd backend && .venv/bin/pytest tests/integration/test_captures.py tests/integration/test_agent_capture.py`.
 
 ## Phase 7 (browser extension) — acceptance criteria (met)
 
@@ -87,7 +113,20 @@ Chrome for Testing build, a throwaway controller on :8766 and a lab page on :882
 
 * **Desktop (Tauri 2)** is not scaffolded: `cargo`/`rustc` are not installed. Install with
   rustup, then phase 3b wraps the existing dashboard.
-* **Packet capture / PCAP** needs TShark (Wireshark). `/api/diagnostics` reports it as missing; nothing is faked.
+* **Live capture on real interfaces was not verified end to end here.** On macOS `/dev/bpf*` is
+  root-only until Wireshark's ChmodBPF is installed (`brew install --cask wireshark-chmodbpf`,
+  needs an administrator password; Linux: give dumpcap `cap_net_raw,cap_net_admin`). Without it
+  the access check and the agent report `capture_permission_denied` with that fix — verified on
+  this machine. Live capture itself was verified with dumpcap reading a named pipe.
+* **Capture filters on pipes.** dumpcap does not apply BPF filters to pipe input, so the
+  controller re-applies the scope with a TShark display filter before storing anything (recorded
+  per capture). Wildcard scope patterns (`*.example.test`) cannot be pre-resolved; captures need
+  concrete in-scope host names.
+* **Capture size.** Evidence is encrypted in memory, so captures are capped (default 200 MB live
+  and import, 20 MB from agents). Very large PCAPs must be split first (`editcap -c`).
+* **Capture analysis input.** Validated against synthetic, protocol-correct captures, not yet a
+  real StrangerTalk call; QUIC beyond the Initial (encrypted) is reported as QUIC flows only, and
+  RTP/DTLS detection on non-standard ports relies on TShark heuristics (`rtp_udp`, `rtp_stun`).
 * **Agents — two-device testing** runs both agents on one machine. It proves pairing,
   authentication, isolation and recovery, not behaviour across different ISPs/NATs; run the agent
   on a second real device (`--agent-host 0.0.0.0` on the controller) for that.
@@ -100,7 +139,6 @@ Chrome for Testing build, a throwaway controller on :8766 and a lab page on :882
   (RFC 5780) is not tested. IP-echo response parsing is best-effort across common formats.
 * **Agent gateway certificate** is self-signed and valid for ~27 months; rotation means
   re-pairing agents (no rotation workflow yet).
-* **Captures** are not an agent operation yet (phase 5, needs TShark).
 * **WebRTC capture** is import-based (getStats JSON, chrome://webrtc-internals dump, SDP). The
   webrtc-internals parser was built against a synthetic fixture modelled on the dump format;
   validate against a real dump from your Chrome version.

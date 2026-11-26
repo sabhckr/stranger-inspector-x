@@ -22,7 +22,7 @@ from six_agent.config import (
     save_config,
     save_key,
 )
-from six_agent.ops import OPS
+from six_agent.ops import OPS, OPT_IN
 from six_agent.ops import run as run_op
 from six_agent.ops.netutil import OpError
 from six_agent.protocol import BadEnrollmentString, key_fingerprint, parse_enrollment_string
@@ -52,7 +52,7 @@ def cmd_enroll(a: argparse.Namespace) -> int:
     except BadEnrollmentString as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
-    caps = sorted(OPS) if not a.only else [c.strip() for c in a.only.split(",") if c.strip()]
+    caps = sorted(set(OPS) - OPT_IN) if not a.only else [c.strip() for c in a.only.split(",") if c.strip()]
     caps = [c for c in caps if c not in (a.disable or [])]
     unknown = [c for c in caps if c not in OPS]
     if unknown:
@@ -67,7 +67,8 @@ def cmd_enroll(a: argparse.Namespace) -> int:
     print(f"Controller certificate (pinned): {fp}")
     print("Operations that will be enabled:")
     _print_ops(caps)
-    print("\nNo remote shell, no arbitrary commands, no browsing data, no captures (phase 5).")
+    print("\nNo remote shell, no arbitrary commands, no browsing data. Packet capture "
+          "(capture.packets) stays off unless you enable it.")
     print(f"\nConsent statement:\n  {statement}\n")
     if not a.consent:
         if not sys.stdin.isatty():

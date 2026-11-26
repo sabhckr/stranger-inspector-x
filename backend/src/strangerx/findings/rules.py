@@ -209,6 +209,19 @@ RULES: dict[tuple[str, str], Rule] = {
         "The observed address may belong to a VPN, proxy or carrier-grade NAT rather than the "
         "participant. Confirm with a two-device test comparing each device's independently "
         "observed public IP."),
+    ("capture.peer_address_on_wire", "exposure"): Rule(
+        "SIX-RTC-005", "Media packets travel directly between participants' addresses", "medium",
+        "high", False, "packet_capture",
+        "For anonymous stranger chat, media relayed via TURN so neither side's packets reach the "
+        "other's own address.",
+        "The packet capture shows SRTP media exchanged with the remote side's own address rather "
+        "than a TURN relay, so each participant can read the other's IP address from their "
+        "own network traffic. An IP address is not an exact physical location.",
+        "Use relay-only ICE (`iceTransportPolicy: 'relay'`) for stranger sessions, or strip "
+        "non-relay candidates before signaling.",
+        "The remote address may be a TURN server SIX did not recognise, a VPN exit or carrier "
+        "NAT. Confirm with the correlated WebRTC session (selected pair) and the other device's "
+        "independently observed public IP."),
     ("webrtc.remote_candidates_exposed", "exposure"): Rule(
         "SIX-RTC-002", "Remote participant's ICE candidates reveal their addresses", "medium",
         "high", False, "browser_instrumentation",
@@ -270,6 +283,36 @@ RULES: dict[tuple[str, str], Rule] = {
         "Serve the WebSocket endpoint over TLS and connect with wss://.",
         "Observed via page instrumentation on your own deployment; modern browsers block ws:// "
         "from HTTPS pages, so a failed connection may also appear in the console log."),
+    ("capture.plaintext_http", "fail"): Rule(
+        "SIX-NET-001", "Application traffic sent over unencrypted HTTP", "medium", "high", True,
+        "packet_capture", "All application traffic over HTTPS/WSS (plain HTTP only to redirect).",
+        "Request and response headers and bodies (cookies, tokens, messages) are readable and "
+        "modifiable by anyone on the network path, e.g. on public Wi-Fi.",
+        "Serve the application only over HTTPS, redirect HTTP with 301/308, enable HSTS.",
+        "Observed in a packet capture of the test device. A test build or a local proxy may "
+        "differ from production; check the production endpoint."),
+    ("capture.dns_unexpected_resolver", "weak"): Rule(
+        "SIX-NET-002", "Target lookups sent to an unexpected DNS resolver (possible DNS leak)",
+        "low", "low", False, "packet_capture",
+        "Lookups go only to the resolvers the device is configured with (or the VPN's).",
+        "A resolver the user did not choose (e.g. outside a VPN tunnel) learns which services "
+        "the device uses.",
+        "Endpoint: fix VPN/DNS configuration. App: avoid hard-coded resolvers or DNS-over-HTTPS "
+        "endpoints that bypass the user's settings without disclosure.",
+        "The agent's resolver list is a snapshot; resolvers can change with the network, and "
+        "some OS components use their own resolvers legitimately. Re-run net.dns during the "
+        "capture to confirm."),
+    ("capture.turn_username_identifier", "exposure"): Rule(
+        "SIX-PRIV-031", "TURN username may carry a stable user identifier in cleartext", "low",
+        "medium", False, "packet_capture",
+        "Ephemeral TURN credentials whose username does not contain a stable user identifier.",
+        "TURN USERNAME values are sent unencrypted in every authenticated TURN request (TURN over "
+        "UDP/TCP). If '<expiry>:<id>' embeds a user or account id, the TURN operator and network "
+        "observers can link a user's sessions and calls.",
+        "Use a random per-session value (or an HMAC of the user id with a rotating key) for the "
+        "id part of TURN REST credentials, and prefer TURN over TLS (turns:).",
+        "The id part may already be random or per-session; compare usernames across two "
+        "sessions of the same account. Only the format was inspected; the value is not stored."),
     ("privacy.geolocation_request", "weak"): Rule(
         "SIX-PRIV-010", "Page requests precise geolocation", "low", "medium", False,
         "browser_instrumentation", "No geolocation request for anonymous chat.",

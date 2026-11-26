@@ -17,6 +17,7 @@ from strangerx.analyzers.webrtc.candidates import visibility_for
 from strangerx.analyzers.webrtc.sdp import parse_sdp, redact_sdp
 from strangerx.analyzers.webrtc.stats import StatsFormatError, load_getstats
 from strangerx.browser.ingest import BrowserIngest
+from strangerx.capture.service import CaptureService
 from strangerx.core import audit
 from strangerx.core.errors import (
     Conflict,
@@ -77,12 +78,15 @@ class Runtime:
     cancels: dict[str, threading.Event] = field(default_factory=dict)
     browser: BrowserIngest = field(init=False)
     agents: AgentHub = field(init=False)
+    captures: CaptureService = field(init=False)
 
     def __post_init__(self) -> None:
         self.browser = BrowserIngest(self.store, self.bus)
         self.agents = AgentHub(self.db, self.store, self.bus,
                                tls=ensure_identity(self.settings.data_dir,
                                                    self.settings.agent_tls_sans))
+        self.captures = CaptureService(self.settings, self.db, self.store, self.bus)
+        self.agents.captures = self.captures
 
     @classmethod
     def create(cls, settings: Settings, transport: Any = None, tls_fn: Any = None) -> Runtime:

@@ -29,10 +29,12 @@ interface State {
   dropped: number;
   paused: boolean;
   version: number; // bumps on every flush; pages use it to refetch summaries
+  // Latest non-persisted status per subject (e.g. a running capture's real packet counter).
+  pulses: Record<string, SixEvent>;
 }
 
 const MAX_EVENTS = 5000;
-let state: State = { conn: "connecting", events: [], notices: [], dropped: 0, paused: false, version: 0 };
+let state: State = { conn: "connecting", events: [], notices: [], dropped: 0, paused: false, version: 0, pulses: {} };
 const listeners = new Set<() => void>();
 let pending: SixEvent[] = [];
 let pausedBuffer: SixEvent[] = [];
@@ -86,11 +88,27 @@ export function noticeFromEvent(e: SixEvent): Notice | null {
   return null;
 }
 
+/** Pulses update a live value in place; they never enter the timeline or trigger refetches. */
+export function splitPulses(batch: SixEvent[], pulses: Record<string, SixEvent>) {
+  const events: SixEvent[] = [];
+  let next = pulses;
+  for (const e of batch) {
+    if (e.channel === "pulse") {
+      const key = String((e.data as Record<string, unknown>).capture_id ?? e.kind);
+      next = { ...next, [key]: e };
+    } else events.push(e);
+  }
+  return { events, pulses: next };
+}
+
 function flush() {
   flushScheduled = false;
   if (!pending.length) return;
-  const batch = pending;
+  const split = splitPulses(pending, state.pulses);
   pending = [];
+  if (split.pulses !== state.pulses) emit({ pulses: split.pulses });
+  const batch = split.events;
+  if (!batch.length) return;
   const notices = batch.map(noticeFromEvent).filter((n): n is Notice => n !== null);
   if (state.paused) {
     // Timeline paused: keep the events (nothing is discarded) and show them on resume.

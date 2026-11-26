@@ -264,17 +264,60 @@ class ExtensionToken(Base):
 
 
 class Capture(Base):
+    """One packet capture: live (controller or agent) or an imported PCAP/PCAPNG file.
+
+    The original file is immutable evidence; everything else here is derived metadata.
+    """
+
     __tablename__ = "captures"
     id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    project_id: Mapped[str | None] = mapped_column(ForeignKey("projects.id"), index=True)
     assessment_id: Mapped[str | None] = mapped_column(ForeignKey("assessments.id"), index=True)
     endpoint_id: Mapped[str | None] = mapped_column(ForeignKey("endpoints.id"))
+    source: Mapped[str] = mapped_column(String(20), default="live")  # live | import | agent
+    label: Mapped[str | None] = mapped_column(String(200))
     interface: Mapped[str | None] = mapped_column(String(100))
-    capture_filter: Mapped[str | None] = mapped_column(String(500))
-    status: Mapped[str] = mapped_column(String(20))  # running|stopped|imported|failed
+    capture_filter: Mapped[str | None] = mapped_column(String(2000))
+    # What the operator asked for (hosts, DNS/STUN opt-ins, WebRTC session) and the limits.
+    request: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    # starting | running | stopping | stopped | imported | interrupted | failed
+    status: Mapped[str] = mapped_column(String(20))
+    # pending | running | done | failed | unavailable
+    analysis_status: Mapped[str] = mapped_column(String(20), default="pending")
     evidence_id: Mapped[str | None] = mapped_column(ForeignKey("evidence.id"))
+    file_info: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     packet_count: Mapped[int | None] = mapped_column(Integer)
+    byte_count: Mapped[int | None] = mapped_column(Integer)
+    summary: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    error: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    requested_by: Mapped[str] = mapped_column(String(100), default="operator")
     started_at: Mapped[datetime] = _ts()
     stopped_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+
+class CaptureFlow(Base):
+    """A transport conversation in a capture that is attributable to the assessment.
+
+    Flows that are neither in scope nor tied to a WebRTC session are not stored, only counted.
+    """
+
+    __tablename__ = "capture_flows"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    capture_id: Mapped[str] = mapped_column(ForeignKey("captures.id"), index=True)
+    transport: Mapped[str] = mapped_column(String(10))  # tcp | udp
+    client: Mapped[str] = mapped_column(String(64))
+    client_port: Mapped[int | None] = mapped_column(Integer)
+    server: Mapped[str] = mapped_column(String(64))
+    server_port: Mapped[int | None] = mapped_column(Integer)
+    app_protocol: Mapped[str] = mapped_column(String(30))
+    # in_scope | webrtc_session | webrtc_unattributed
+    attribution: Mapped[str] = mapped_column(String(30))
+    scope_host: Mapped[str | None] = mapped_column(String(255))
+    packets: Mapped[int] = mapped_column(Integer)
+    bytes: Mapped[int] = mapped_column(Integer)
+    first_ts: Mapped[datetime] = mapped_column(UTCDateTime())
+    last_ts: Mapped[datetime] = mapped_column(UTCDateTime())
+    meta: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
 
 
 class Packet(Base):
@@ -283,6 +326,7 @@ class Packet(Base):
     __tablename__ = "packets"
     id: Mapped[str] = mapped_column(String(40), primary_key=True)
     capture_id: Mapped[str] = mapped_column(ForeignKey("captures.id"), index=True)
+    flow_id: Mapped[str | None] = mapped_column(String(40), index=True)
     frame_no: Mapped[int] = mapped_column(Integer)
     ts: Mapped[datetime] = mapped_column(UTCDateTime())
     protocol: Mapped[str] = mapped_column(String(30))

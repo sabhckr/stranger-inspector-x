@@ -67,3 +67,15 @@ class CollectorError(SixError):
 class EvidenceIntegrityError(SixError):
     code = "evidence_integrity_error"
     http_status = 500
+
+
+class CaptureUnavailable(SixError):
+    """TShark/dumpcap is missing or unusable. Nothing is simulated in its place."""
+
+    code = "capture_unavailable"
+    http_status = 503
+
+
+class CapturePermissionDenied(SixError):
+    code = "capture_permission_denied"
+    http_status = 403

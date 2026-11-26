@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { api, type Agent, type AgentJob, type AgentOp, type ApiError, type Diagnostics, type Endpoint, type Target } from "../lib/api";
 import { fmtBytes, fmtTime, useQuery } from "../lib/hooks";
 import { Async, Drawer, ErrorState } from "./ui";
@@ -34,22 +35,32 @@ export function DeviceDrawer({ endpoint, agent, projectId, onClose, onChanged }:
   const diag = useQuery<Diagnostics>(open ? `/api/endpoints/${endpoint!.id}/diagnostics` : null, { live: true });
   const [sel, setSel] = useState<Set<string>>(new Set(["system.info", "net.interfaces", "net.routes", "net.dns", "net.public_ip", "net.nat", "net.stats"]));
   const [latencyUrl, setLatencyUrl] = useState("");
+  const [capHosts, setCapHosts] = useState<Set<string> | null>(null);
+  const [capSecs, setCapSecs] = useState(30);
+  const [capStun, setCapStun] = useState(false);
   const [err, setErr] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
   const targetHosts = useMemo(() => [...new Set((targets.data ?? []).map((t) => hostOf(t.base_url)).filter(Boolean) as string[])], [targets.data]);
+  const chosenHosts = [...(capHosts ?? new Set(targetHosts))].filter((h) => targetHosts.includes(h)).slice(0, 16);
   const caps = new Set(agent?.capabilities ?? []);
   const usable = agent?.status === "paired";
 
   const run = async () => {
     if (!agent) return;
+    if (sel.has("capture.packets") && caps.has("capture.packets") && chosenHosts.length === 0) {
+      setErr({ status: 0, code: "validation_failed", message: "Packet capture needs at least one in-scope host.", hint: "Tick a host under “Packet capture on this device”, or untick the capture." });
+      return;
+    }
     setBusy(true); setErr(null);
     try {
       for (const op of sel) {
-        if (!caps.has(op) || op === "net.latency") continue;
+        if (!caps.has(op) || op === "net.latency" || op === "capture.packets") continue;
         await api.post(`/api/agents/${agent.id}/jobs`, { op, params: op === "net.dns" ? { hosts: targetHosts.slice(0, 10) } : {} });
       }
       if (sel.has("net.latency") && caps.has("net.latency") && latencyUrl)
         await api.post(`/api/agents/${agent.id}/jobs`, { op: "net.latency", params: { url: latencyUrl, samples: 5 } });
+      if (sel.has("capture.packets") && caps.has("capture.packets") && chosenHosts.length)
+        await api.post(`/api/agents/${agent.id}/jobs`, { op: "capture.packets", params: { hosts: chosenHosts, duration_s: capSecs, max_kb: 5000, include_stun: capStun } });
       jobs.refetch();
     } catch (x) { setErr(x as ApiError); }
     finally { setBusy(false); }
@@ -97,6 +108,21 @@ export function DeviceDrawer({ endpoint, agent, projectId, onClose, onChanged }:
               </select>
             </label>
           )}
+          {sel.has("capture.packets") && caps.has("capture.packets") && (
+            <div className="notice small" style={{ marginTop: 6 }}>
+              <div><strong>Packet capture on this device</strong> — records only traffic to/from these in-scope hosts (resolved on the device); the device shows it while it runs. The controller re-checks the file against the scope before storing it as encrypted evidence.</div>
+              {targetHosts.length === 0 ? <div className="warn">No project targets: add one to choose hosts.</div> : (
+                <div className="row-flex wrap" style={{ marginTop: 4 }}>{targetHosts.map((h) => (
+                  <label key={h} className="check"><input type="checkbox" checked={chosenHosts.includes(h)}
+                    onChange={(e) => { const n = new Set(chosenHosts); if (e.target.checked) n.add(h); else n.delete(h); setCapHosts(n); }} /> <span className="mono">{h}</span></label>))}</div>)}
+              <div className="row-flex" style={{ marginTop: 4 }}>
+                <label className="field inline">Duration (s)
+                  <input type="number" min={1} max={120} value={capSecs} onChange={(e) => setCapSecs(Math.max(1, Math.min(120, Number(e.target.value) || 1)))} style={{ width: 70 }} /></label>
+                <label className="check"><input type="checkbox" checked={capStun} onChange={(e) => setCapStun(e.target.checked)} /> also STUN/TURN messages (any server)</label>
+              </div>
+              <div className="muted">Limits: ≤120 s, 5 MB for this request. Encrypted payloads stay encrypted; only metadata is analysed.</div>
+            </div>
+          )}
           {sel.has("net.dns") && caps.has("net.dns") && <div className="small muted" style={{ marginTop: 4 }}>DNS lookups: {targetHosts.join(", ") || "none (no project targets) — resolvers only"}</div>}
           {err && <ErrorState error={err} />}
           <div className="row-flex" style={{ marginTop: 8 }}>
@@ -113,7 +139,8 @@ export function DeviceDrawer({ endpoint, agent, projectId, onClose, onChanged }:
               <table className="data"><tbody>{js.map((j) => (
                 <tr key={j.id}>
                   <td className="mono small">{j.op}</td>
-                  <td><span className={`badge ${JOB_TONE[j.status] ?? ""}`}>{j.status}</span>{j.error && <div className="small muted">{j.error.code}: {j.error.message}</div>}</td>
+                  <td><span className={`badge ${JOB_TONE[j.status] ?? ""}`}>{j.status}</span>{j.error && <div className="small muted">{j.error.code}: {j.error.message}</div>}
+                    {typeof j.result?.capture_id === "string" && <div className="small"><Link to={`/network?capture=${j.result.capture_id}`}>Open capture →</Link></div>}</td>
                   <td className="small muted">{fmtTime(j.finished_at ?? j.created_at)}</td>
                 </tr>))}</tbody></table>
             )}

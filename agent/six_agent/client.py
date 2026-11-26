@@ -25,6 +25,13 @@ from six_agent.ops.netutil import OpError
 from six_agent.protocol import MAX_MESSAGE_BYTES, auth_message
 
 OP_TIMEOUT = 45.0
+CHUNK_BYTES = 256 * 1024  # raw bytes per chunk message (well under the 1 MB message limit)
+
+
+def op_timeout(op: str, params: dict[str, Any]) -> float:
+    if op == "capture.packets":
+        return float(params.get("duration_s", 30)) + 45.0
+    return OP_TIMEOUT
 IDLE_TIMEOUT = 75.0
 PING_EVERY = 25.0
 # Exit codes for `six-agent run`
@@ -127,16 +134,21 @@ class Agent:
             t0 = time.perf_counter()
             try:
                 data = await asyncio.wait_for(
-                    asyncio.to_thread(run_op, op, params, self.cfg.capabilities, ctx), OP_TIMEOUT)
+                    asyncio.to_thread(run_op, op, params, self.cfg.capabilities, ctx),
+                    op_timeout(op, params))
+                blob = data.pop("_blob", None)
+                if blob is not None:
+                    data["file"] = await self._send_blob(ws, job, blob)
                 reply: dict[str, Any] = {"type": "result", "id": job, "ok": True, "data": data}
-                outcome = "ok"
+                outcome = "ok" if blob is None else f"ok, sent {len(blob)} bytes"
             except OpError as e:
                 reply = {"type": "result", "id": job, "ok": False,
                          "error": {"code": e.code, "message": e.message}}
                 outcome = f"refused/failed: {e.code}"
             except TimeoutError:
                 reply = {"type": "result", "id": job, "ok": False,
-                         "error": {"code": "timeout", "message": f"{op} took longer than {OP_TIMEOUT}s"}}
+                         "error": {"code": "timeout",
+                                   "message": f"{op} took longer than {op_timeout(op, params)}s"}}
                 outcome = "timeout"
             except Exception as e:  # report the failure, keep running
                 reply = {"type": "result", "id": job, "ok": False,
@@ -147,6 +159,15 @@ class Agent:
             activity.record(op, params, outcome, "controller", ms)
             with contextlib.suppress(ConnectionClosed):
                 await ws.send(json.dumps(reply, default=str))
+
+    async def _send_blob(self, ws: ClientConnection, job: str, blob: bytes) -> dict[str, Any]:
+        """Stream a file (a capture) as ordered chunks before the result that references it."""
+        n = max(1, -(-len(blob) // CHUNK_BYTES))
+        for i in range(n):
+            part = blob[i * CHUNK_BYTES:(i + 1) * CHUNK_BYTES]
+            await ws.send(json.dumps({"type": "chunk", "id": job, "seq": i, "last": i == n - 1,
+                                      "data": base64.b64encode(part).decode()}))
+        return {"sha256": hashlib.sha256(blob).hexdigest(), "size": len(blob), "chunks": n}
 
     async def _session(self, ws: ClientConnection) -> int | None:
         sem = asyncio.Semaphore(2)

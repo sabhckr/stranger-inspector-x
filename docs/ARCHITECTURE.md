@@ -56,6 +56,7 @@ the code knows about StrangerTalk: targets are data.
 | `strangerx.collectors` | code that performs I/O against a target (HTTP surface probe, TLS metadata). Each collector is scope-guarded and declares its intrusiveness |
 | `strangerx.analyzers` | pure functions from collected metadata to `Observation`s: security headers, CSP, cookies, CORS, WebRTC SDP/candidates/getStats |
 | `strangerx.findings` | rules that promote observations to findings with severity, confidence, evidence, impact, remediation and false-positive notes |
+| `strangerx.capture` | packet capture (phase 5): Wireshark tool detection, interface listing and access checks, scope → BPF/display-filter planning, dumpcap process control with live counters, PCAP/PCAPNG validation, TShark field dissection, flow attribution and network analysis (DNS, TLS/SNI/ALPN, HTTP/1.1/2/3, QUIC, TCP quality, STUN/TURN/ICE, DTLS/RTP media paths) producing ordinary observations |
 | `strangerx.modules` | assessment modules: orchestrate collector → analyzers → findings, emit events, return structured results |
 | `strangerx.api` | FastAPI routers; OpenAPI is generated at `/openapi.json` and exported to `docs/openapi.json` |
 
@@ -98,7 +99,12 @@ One agent per test device, installed and started by the device owner (`six-agent
   connected one is disconnected immediately. Failed attempts are rate-limited per address.
 * **Operations** (`strangerx/agents/ops.py` ↔ `six_agent/ops/`): `system.info`,
   `net.interfaces`, `net.routes`, `net.dns`, `net.public_ip`, `net.nat`, `net.latency`,
-  `net.stats`. Nothing else exists. The controller validates parameters (DNS hosts and latency
+  `net.stats`, and the opt-in `capture.packets` (off unless the device owner enables it with
+  `six-agent config --enable capture.packets`: a ≤120 s / ≤20 MB dumpcap capture of traffic to
+  in-scope hosts resolved on the device, filter built on the device from parsed addresses, shown
+  on the device while it runs; the file streams as ordered `chunk` messages before the result,
+  whose size/SHA-256 the controller verifies before re-applying the scope and ingesting it as a
+  capture). Nothing else exists. The controller validates parameters (DNS hosts and latency
   URLs must be in scope); the agent re-validates them and refuses operations its owner disabled.
   Third-party endpoints (IP-echo services, STUN servers) are contacted only if the owner approved
   them on the device. The only subprocesses are fixed, argument-less read-only tools
@@ -142,7 +148,7 @@ Inactive by default; it has no host access to any site until the user starts a r
 
 ## 3. Data model
 
-All tables are created by Alembic migrations `0001_initial`, `0002_browser_capture` (extension tokens, browser-session ownership/status) and `0003` (agent keys/metadata, enrollment ownership, `agent_jobs`). Key entities:
+All tables are created by Alembic migrations `0001_initial`, `0002_browser_capture` (extension tokens, browser-session ownership/status) `0003` (agent keys/metadata, enrollment ownership, `agent_jobs`) and `0004_captures` (capture provenance, status and analysis state, `capture_flows`, packet → flow link). Key entities:
 
 | Entity | Notes |
 | --- | --- |
@@ -152,7 +158,8 @@ All tables are created by Alembic migrations `0001_initial`, `0002_browser_captu
 | `assessments` | a run of one or more modules against targets in a project; state machine `created → running → completed / failed / cancelled` |
 | `assessment_tasks` | one module execution; status, error (structured), timings |
 | `endpoints` / `agents` | test devices and their paired agents (phase 4) |
-| `network_interfaces`, `captures`, `packets` | phase 5 |
+| `network_interfaces` | agent interface snapshots (phase 4) |
+| `captures`, `capture_flows`, `packets` | phase 5: a capture (live, import or agent) points at its pcap evidence and records its request, scope enforcement and file info; flows are attributed (`in_scope`, `webrtc_session`, `webrtc_unattributed`); packet rows (capped) hold metadata only |
 | `browser_sessions` | phase 7 |
 | `webrtc_sessions`, `ice_candidates`, `candidate_pairs` | WebRTC intelligence; candidates record *who observed them* (`observed_by`) and *visibility* (`local`, `remote_peer`, `signaling_server`, `stun_turn`) |
 | `events` | normalized timeline events (indexed by assessment, time, kind) |

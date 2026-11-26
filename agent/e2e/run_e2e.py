@@ -28,6 +28,9 @@ from pathlib import Path
 from six_agent.ops.stun import build_success
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "backend"))
+from tests.support import pcapgen  # noqa: E402  (synthetic, protocol-correct frames)
+
 AGENT_BIN = ROOT / "agent" / ".venv" / "bin" / "six-agent"
 CTRL_BIN = ROOT / "backend" / ".venv" / "bin" / "strangerx"
 API_PORT, GW_PORT, TARGET_PORT, STUN_PORTS = 8767, 8744, 8823, (34780, 34781)
@@ -111,8 +114,9 @@ def _up() -> bool:
         return False
 
 
-def agent(home: Path, *args: str, log: Path | None = None, wait_exit: bool = True):
-    env = {**os.environ, "SIX_AGENT_HOME": str(home), "PYTHONUNBUFFERED": "1"}
+def agent(home: Path, *args: str, log: Path | None = None, wait_exit: bool = True,
+          env_extra: dict[str, str] | None = None):
+    env = {**os.environ, "SIX_AGENT_HOME": str(home), "PYTHONUNBUFFERED": "1", **(env_extra or {})}
     if wait_exit:
         return subprocess.run([str(AGENT_BIN), *args], env=env, capture_output=True, text=True, timeout=60)
     assert log is not None
@@ -122,6 +126,26 @@ def agent(home: Path, *args: str, log: Path | None = None, wait_exit: bool = Tru
 def jobs_done(agent_id: str, ids: list[str]):
     js = {j["id"]: j for j in ok("GET", f"/api/agents/{agent_id}/jobs?limit=100")}
     return js if all(js[i]["status"] in ("done", "failed", "expired", "cancelled") for i in ids) else None
+
+
+def feed_pipe(fifo: Path) -> threading.Thread:
+    """Write a small capture into the pipe the device owner designated as a capture source:
+    an HTTP exchange with the in-scope lab target and a TLS connection to an unrelated site."""
+    c = pcapgen.Capture()
+    pcapgen._tcp_session(c, "127.0.0.1", 50100, "127.0.0.1", TARGET_PORT,
+                         [b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"],
+                         [b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nlab"])
+    pcapgen._tcp_session(c, "192.168.1.20", 50101, pcapgen.OTHER_SITE, 443,
+                         [pcapgen.tls_record(pcapgen.client_hello_body(pcapgen.SECRET_NAME, ["h2"]))],
+                         [pcapgen.server_hello(0x0304)])
+    data = c.pcap()
+
+    def run() -> None:
+        with fifo.open("wb") as fh:  # blocks until dumpcap opens the pipe
+            fh.write(data)
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    return t
 
 
 def main() -> int:
@@ -254,8 +278,55 @@ def main() -> int:
         wait(lambda: not ok("GET", f"/api/agents/{A['id']}")["connected"], 10)
         queued = ok("POST", f"/api/agents/{A['id']}/jobs", {"op": "system.info", "params": {}})
         check("job queued while the agent is offline", queued["status"] == "queued")
-        procs["a"] = agent(home_a, "run", log=logs / "agent-a.log", wait_exit=False)
+        # Packet capture is opt-in: refused until the device owner enables it locally.
+        cap_params = {"hosts": ["127.0.0.1"], "duration_s": 10, "max_kb": 512}
+        code, body = call("POST", f"/api/agents/{A['id']}/jobs", {"op": "capture.packets", "params": cap_params})
+        check("capture refused while the device has not enabled it", code == 422, body.get("message", ""))
+        r = agent(home_a, "config", "--enable", "capture.packets")
+        check("device owner enables packet capture locally", r.returncode == 0, r.stderr.strip()[-200:])
+        fifo = tmp / "lab-capture-pipe"
+        os.mkfifo(fifo)
+        procs["a"] = agent(home_a, "run", log=logs / "agent-a.log", wait_exit=False,
+                           env_extra={"SIX_AGENT_EXTRA_CAPTURE_SOURCE": str(fifo)})
         check("queued job delivered and completed after reconnect", wait(lambda: jobs_done(A["id"], [queued["id"]]), 20))
+        caps_now = wait(lambda: "capture.packets" in (x := ok("GET", f"/api/agents/{A['id']}"))["capabilities"] and x, 10)
+        check("agent now advertises capture.packets", caps_now)
+
+        code, _ = call("POST", f"/api/agents/{A['id']}/jobs",
+                       {"op": "capture.packets", "params": {**cap_params, "hosts": ["example.com"]}})
+        check("controller refuses captures of out-of-scope hosts", code == 403)
+        feeder = feed_pipe(fifo)
+        cj = ok("POST", f"/api/agents/{A['id']}/jobs",
+                {"op": "capture.packets", "params": {**cap_params, "interface": str(fifo)}})
+        cres = (wait(lambda: jobs_done(A["id"], [cj["id"]]), 60) or {}).get(cj["id"], {})
+        check("device capture recorded, uploaded and accepted", cres.get("status") == "done",
+              json.dumps(cres.get("error")))
+        cid = (cres.get("result") or {}).get("capture_id")
+        capr = wait(lambda: (c := ok("GET", f"/api/captures/{cid}"))["analysis_status"] in ("done", "failed") and c, 60) \
+            if cid else None
+        capr = capr or {}
+        enf = (capr.get("request") or {}).get("scope_enforcement") or {}
+        dev_file = (capr.get("request") or {}).get("device_file") or {}
+        check("capture stored as source=agent; device file SHA-256 verified and recorded",
+              capr.get("source") == "agent" and dev_file.get("integrity") == "verified"
+              and dev_file.get("sha256") == ((cres.get("result") or {}).get("file") or {}).get("sha256"))
+        check("controller re-applied the scope: out-of-scope packets removed",
+              enf.get("applied") and enf.get("packets_removed", 0) > 0 and enf.get("packets_kept", 0) > 0, json.dumps(enf))
+        flows = ok("GET", f"/api/captures/{cid}/flows") if cid else []
+        check("device capture analysed: only in-scope flows kept",
+              capr.get("analysis_status") == "done" and flows and all(f["server"] == "127.0.0.1" for f in flows),
+              f"{len(flows)} flows")
+        check("out-of-scope name never stored", pcapgen.SECRET_NAME not in json.dumps([capr, flows]))
+        check("capture indicator shown on the device", "CAPTURING packets" in (logs / "agent-a.log").read_text())
+        feeder.join(timeout=1)
+
+        # The real default interface: works with capture permission, otherwise explained.
+        rj = ok("POST", f"/api/agents/{A['id']}/jobs", {"op": "capture.packets", "params": {**cap_params, "duration_s": 2}})
+        rres = (wait(lambda: jobs_done(A["id"], [rj["id"]]), 60) or {}).get(rj["id"], {})
+        err = rres.get("error") or {}
+        check("real-interface capture completes or reports missing permission with a fix",
+              rres.get("status") == "done" or (err.get("code") == "capture_permission_denied" and "ChmodBPF" in err.get("message", "")),
+              rres.get("status") + (f" ({err.get('code')})" if err else ""))
 
         # Recovery: the controller restarts; the agent reconnects on its own (same pinned cert).
         ctrl.terminate()

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
-from six_agent.ops import dns, interfaces, latency, nat, public_ip, routes, system
+from six_agent.ops import capture, dns, interfaces, latency, nat, public_ip, routes, system
 from six_agent.ops.netutil import OpError
 
 Impl = Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]]
@@ -41,8 +41,15 @@ OPS: dict[str, Op] = {o.name: o for o in [
     Op("net.latency", latency.latency, "TCP connect time and loss to an in-scope target URL.",
        "TCP handshakes to the target, closed immediately"),
     Op("net.stats", interfaces.stats, "Per-interface byte/packet/error/drop counters."),
+    Op("capture.packets", capture.capture,
+       "OPT-IN. Packet capture (≤120 s, ≤20 MB) of traffic to/from in-scope hosts only, using "
+       "Wireshark's dumpcap; shown on this terminal while it runs; the file is sent to the "
+       "controller."),
 ]}
+# Never enabled unless the device owner names them (enroll --only / config --enable).
+OPT_IN = {"capture.packets"}
 
+CAPTURE_KEYS = {"hosts", "duration_s", "max_kb", "snaplen", "interface", "include_stun"}
 _HOST = re.compile(r"^[a-z0-9_.-]{1,253}$")
 
 
@@ -63,6 +70,28 @@ def validate(op: str, params: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(samples, int) or not 1 <= samples <= 20:
             raise OpError("bad_params", "samples must be 1-20")
         return {"url": url, "samples": samples}
+    if op == "capture.packets":
+        unknown = set(params) - CAPTURE_KEYS
+        if unknown:  # e.g. a filter expression: the agent builds its own filter
+            raise OpError("bad_params", f"unexpected parameter(s): {', '.join(sorted(unknown))}")
+        hosts = params.get("hosts", [])
+        if isinstance(hosts, list):
+            hosts = [h.strip().lower().rstrip(".") if isinstance(h, str) else h for h in hosts]
+        if not isinstance(hosts, list) or not 1 <= len(hosts) <= capture.MAX_HOSTS or \
+                not all(isinstance(h, str) and _HOST.match(h) for h in hosts):
+            raise OpError("bad_params", f"hosts must be 1-{capture.MAX_HOSTS} host names")
+        duration, max_kb = params.get("duration_s", 30), params.get("max_kb", 5000)
+        snaplen, iface = params.get("snaplen", 0), params.get("interface")
+        if not isinstance(duration, int) or not 1 <= duration <= capture.MAX_DURATION_S:
+            raise OpError("bad_params", f"duration_s must be 1-{capture.MAX_DURATION_S}")
+        if not isinstance(max_kb, int) or not 64 <= max_kb <= capture.MAX_KB:
+            raise OpError("bad_params", f"max_kb must be 64-{capture.MAX_KB}")
+        if not isinstance(snaplen, int) or not (snaplen == 0 or 64 <= snaplen <= 65535):
+            raise OpError("bad_params", "snaplen must be 0 or 64-65535")
+        if iface is not None and (not isinstance(iface, str) or len(iface) > 255):
+            raise OpError("bad_params", "interface must be a name")
+        return {"hosts": hosts, "duration_s": duration, "max_kb": max_kb, "snaplen": snaplen,
+                "interface": iface, "include_stun": bool(params.get("include_stun", False))}
     if params:
         raise OpError("bad_params", f"{op} takes no parameters")
     return {}

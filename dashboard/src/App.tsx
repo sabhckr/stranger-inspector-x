@@ -17,6 +17,7 @@ import { Planned } from "./pages/Planned";
 import { Projects } from "./pages/Projects";
 import { SettingsPage } from "./pages/Settings";
 import { WebRTCAnalyzer } from "./pages/WebRTC";
+import { NetworkPage } from "./pages/Network";
 
 const NAV: { to: string; label: string; ico: string; phase?: number }[] = [
   { to: "/", label: "Overview", ico: "◎" },
@@ -24,7 +25,7 @@ const NAV: { to: string; label: string; ico: string; phase?: number }[] = [
   { to: "/assessments", label: "Assessments", ico: "▶" },
   { to: "/devices", label: "Devices", ico: "⌘" },
   { to: "/monitor", label: "Live Monitor", ico: "≋" },
-  { to: "/network", label: "Network Intelligence", ico: "⇄", phase: 5 },
+  { to: "/network", label: "Network Intelligence", ico: "⇄" },
   { to: "/webrtc", label: "WebRTC Analyzer", ico: "⟁" },
   { to: "/privacy", label: "Privacy Analysis", ico: "◐" },
   { to: "/appsec", label: "Application Security", ico: "⛨" },
@@ -103,7 +104,7 @@ export function App() {
                     <Route path="/assessments" element={<Assessments />} />
                     <Route path="/devices" element={<Devices />} />
                     <Route path="/monitor" element={<LiveMonitor onOpenFinding={setFindingId} />} />
-                    <Route path="/network" element={<Planned which="network" />} />
+                    <Route path="/network" element={<NetworkPage />} />
                     <Route path="/webrtc" element={<WebRTCAnalyzer />} />
                     <Route path="/privacy" element={<ObservationsView title="Privacy Analysis" category="privacy"
                       intro="Who can see what: every observation lists the parties it is visible to. An IP address is never treated as an exact physical location." />} />

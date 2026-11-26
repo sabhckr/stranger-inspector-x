@@ -26,12 +26,20 @@ code is specific to it, and nothing is installed on the target.
 * **Endpoint agents** (`six-agent`): one per test device, paired with a single-use code and the
   device owner's consent, authenticated by a device key over TLS with a pinned certificate.
   They run only eight documented, read-only diagnostics (interfaces, gateway, DNS, public IP,
-  NAT, latency, counters, system info) and show every request on the device. Results separate
+  NAT, latency, counters, system info) plus an opt-in, scope-limited packet capture the device
+  owner must enable, and show every request on the device. Results separate
   what stays on the device from what servers and peers can see.
 * **Browser extension** (Chromium MV3): records one tab on one in-scope origin you start it
   on — response headers, cookies (attributes only), WebSocket and WebRTC metadata with live
   `getStats()`, CSP violations, permission requests — with a badge, on-page indicator,
   pause and stop. Pair it under **Devices → Browser extension**.
+* **Packet capture & network analysis** (Wireshark's `dumpcap`/`tshark`): live captures limited
+  to in-scope hosts (interface access check with the exact permission fix, live counters,
+  start/stop), drag-and-drop PCAP/PCAPNG import, and device captures from agents. Every file is
+  re-checked against the scope, stored as encrypted SHA-256 evidence and analysed for DNS,
+  TLS/SNI/ALPN, HTTP/1.1/2/3 and QUIC, TCP quality, STUN/TURN/ICE and WebRTC media paths —
+  metadata only; encrypted payloads are never presented as readable. Install with
+  `brew install wireshark` (macOS live capture also needs `brew install --cask wireshark-chmodbpf`).
 * **Dashboard** (React + Vite): overview, projects & scope, assessments, devices, live monitor
   (virtualized), WebRTC analyzer with topology, privacy & app-security observations, findings with
   investigation drawer, evidence with hash verification, notifications, diagnostics.
@@ -81,10 +89,10 @@ Scripted API calls must send `x-six-client: 1` on POST requests (CSRF protection
 ## Test
 
 ```bash
-cd backend && .venv/bin/pytest && .venv/bin/ruff check src tests     # 99 tests
-cd dashboard && npm test && npm run build                             # 11 tests + typecheck/build
+cd backend && .venv/bin/pytest && .venv/bin/ruff check src tests     # 110 tests (capture tests need tshark/dumpcap)
+cd dashboard && npm test && npm run build                             # 13 tests + typecheck/build
 cd extension && npm test && npm run typecheck && npm run e2e          # 9 unit tests + 39 e2e checks in Chromium
-cd agent && .venv/bin/pytest && .venv/bin/python e2e/run_e2e.py       # 13 unit tests + 35 e2e checks (real processes)
+cd agent && .venv/bin/pytest && .venv/bin/python e2e/run_e2e.py       # 14 unit tests + 46 e2e checks (real processes)
 ```
 
 ## Principles

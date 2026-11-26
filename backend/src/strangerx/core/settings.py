@@ -35,6 +35,14 @@ class Settings(BaseSettings):
     agent_gateway_public_host: str | None = None
     # Extra DNS names / IPs for the gateway certificate (agents pin the fingerprint anyway).
     agent_tls_sans: list[str] = []
+    # Packet capture (Wireshark's dumpcap/tshark). Paths default to the first one on PATH.
+    tshark_path: str | None = None
+    dumpcap_path: str | None = None
+    capture_max_duration_s: int = 3600
+    capture_max_mb: int = 200
+    capture_import_max_mb: int = 200
+    # Upper bound on per-packet metadata rows kept per capture (flows are always complete).
+    capture_max_packet_rows: int = 20000
     http_timeout_seconds: float = 15.0
     http_max_body_bytes: int = 2 * 1024 * 1024
     http_max_redirects: int = 10

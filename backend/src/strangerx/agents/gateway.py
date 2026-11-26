@@ -105,6 +105,8 @@ def create_gateway_app(hub: AgentHub) -> FastAPI:
                 t = msg.get("type")
                 if t == "result":
                     await to_thread.run_sync(hub.handle_result, conn, msg)
+                elif t == "chunk":
+                    await to_thread.run_sync(hub.handle_chunk, conn, msg)
                 elif t == "ping":
                     conn.send({"type": "pong"})
                 if loop.time() - last_touch > TOUCH_EVERY:

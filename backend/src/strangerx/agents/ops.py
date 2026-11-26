@@ -64,7 +64,19 @@ OPS: dict[str, OpSpec] = {o.name: o for o in [
     OpSpec("net.stats", "Interface statistics",
            "Per-interface byte/packet/error/drop counters since boot. No per-connection data.",
            "Counters per interface.", ["local_device"]),
+    OpSpec("capture.packets", "Packet capture (opt-in)",
+           "A short packet capture on the device, limited to traffic to/from the in-scope hosts "
+           "named here (resolved on the device), using Wireshark's dumpcap. Off unless the "
+           "device owner enables it; the agent shows it while it runs. The file is re-checked "
+           "against the scope and stored as encrypted evidence, then analysed like any capture.",
+           "Packets to/from the named in-scope hosts (optionally STUN/TURN messages) for at most "
+           "120 s / 20 MB.", ["local_device", "network_path"],
+           {"hosts": "in-scope host names (1-16)", "duration_s": "1-120 (default 30)",
+            "max_kb": "64-20000 (default 5000)", "include_stun": "also STUN/TURN messages",
+            "interface": "optional; default: the interface of the default route"},
+           "None generated; the device's own traffic is recorded."),
 ]}
+MAX_CAPTURE_KB = 20_000
 
 
 def validate_params(op: str, params: dict[str, Any], guard: ScopeGuard) -> dict[str, Any]:
@@ -90,6 +102,29 @@ def validate_params(op: str, params: dict[str, Any], guard: ScopeGuard) -> dict[
         if not isinstance(samples, int) or not 1 <= samples <= 20:
             raise ValidationFailed("samples must be an integer from 1 to 20")
         return {"url": url, "samples": samples}
+    if op == "capture.packets":
+        hosts = params.get("hosts") or []
+        if not isinstance(hosts, list) or not 1 <= len(hosts) <= 16:
+            raise ValidationFailed("hosts must list 1-16 in-scope host names")
+        clean = []
+        for h in hosts:
+            h = str(h).strip().lower().rstrip(".")
+            if not guard.covers_host(h):
+                raise ScopeViolation(f"{h} is not covered by an active authorization",
+                                     hint="device captures are limited to in-scope hosts")
+            clean.append(h)
+        duration, max_kb = params.get("duration_s", 30), params.get("max_kb", 5000)
+        snaplen, iface = params.get("snaplen", 0), params.get("interface")
+        if not isinstance(duration, int) or not 1 <= duration <= 120:
+            raise ValidationFailed("duration_s must be an integer from 1 to 120")
+        if not isinstance(max_kb, int) or not 64 <= max_kb <= MAX_CAPTURE_KB:
+            raise ValidationFailed(f"max_kb must be an integer from 64 to {MAX_CAPTURE_KB}")
+        if not isinstance(snaplen, int) or not (snaplen == 0 or 64 <= snaplen <= 65535):
+            raise ValidationFailed("snaplen must be 0 or 64-65535")
+        if iface is not None and (not isinstance(iface, str) or not 0 < len(iface) <= 255):
+            raise ValidationFailed("interface must be a name")
+        return {"hosts": clean, "duration_s": duration, "max_kb": max_kb, "snaplen": snaplen,
+                "interface": iface, "include_stun": bool(params.get("include_stun", False))}
     if params:
         raise ValidationFailed(f"{op} takes no parameters")
     return {}
