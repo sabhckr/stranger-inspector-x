@@ -152,12 +152,24 @@ def test_capture_is_opt_in_and_validated():
     ok = validate("capture.packets", {"hosts": ["Lab.Test."]})
     assert ok["hosts"] == ["lab.test"] and ok["duration_s"] <= 120
     # the filter is built from parsed addresses only; anything else is rejected
-    assert build_filter(["192.0.2.1", "2001:db8::1"], False) == "host 192.0.2.1 or host 2001:db8::1"
-    assert "0x2112a442" in build_filter(["192.0.2.1"], True)
+    assert build_filter({"a.test": ["192.0.2.1", "2001:db8::1"]}, False) == \
+        "host 192.0.2.1 or host 2001:db8::1"
+    assert "0x2112a442" in build_filter({"a.test": ["192.0.2.1"]}, True)
+    # hosts the controller limited to ports are captured only on those ports
+    assert build_filter({"a.test": ["127.0.0.1"]}, False, {"a.test": [8811, 443]}) == \
+        "(host 127.0.0.1 and (port 443 or port 8811))"
+    # a shared address with an any-port host stays any-port
+    assert build_filter({"a.test": ["127.0.0.1"], "b.test": ["127.0.0.1"]}, False,
+                        {"a.test": [443]}) == "host 127.0.0.1"
     with pytest.raises(ValueError):
-        build_filter(["192.0.2.1 or port 22"], False)
+        build_filter({"a.test": ["192.0.2.1 or port 22"]}, False)
     with pytest.raises(OpError):
-        build_filter([], False)
+        build_filter({"a.test": []}, False)
+    for bad in ({"other.test": [1]}, {"lab.test": [0]}, {"lab.test": ["22 or 1=1"]}, {"lab.test": []}):
+        with pytest.raises(OpError):
+            validate("capture.packets", {"hosts": ["lab.test"], "ports": bad})
+    assert validate("capture.packets", {"hosts": ["lab.test"], "ports": {"lab.test": [443, 443]}})["ports"] == \
+        {"lab.test": [443]}
 
 
 def test_capture_failure_is_explained_without_gui_advice():

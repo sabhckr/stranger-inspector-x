@@ -88,17 +88,33 @@ def resolve(hosts: list[str]) -> dict[str, list[str]]:
     return out
 
 
-def build_filter(addrs: list[str], include_stun: bool) -> str:
-    ips = []
-    for a in addrs:
-        ip = ipaddress.ip_address(a)  # raises for anything that is not an address
-        ips.append(f"host {ip}")
+def build_filter(resolved: dict[str, list[str]], include_stun: bool,
+                 ports: dict[str, list[int]] | None = None) -> str:
+    """BPF from parsed addresses only; hosts the controller limited to ports get ``and port``."""
+    by_ip: dict[str, set[int] | None] = {}
+    for host, addrs in resolved.items():
+        allowed = set((ports or {}).get(host) or []) or None
+        for a in addrs:
+            ip = str(ipaddress.ip_address(a))  # raises for anything that is not an address
+            if ip not in by_ip:
+                by_ip[ip] = allowed
+            elif by_ip[ip] is None or allowed is None:
+                by_ip[ip] = None  # any-port wins for a shared address
+            else:
+                by_ip[ip] = by_ip[ip] | allowed
+    parts = []
+    for ip, allowed in by_ip.items():
+        if allowed:
+            plist = " or ".join(f"port {int(p)}" for p in sorted(allowed))
+            parts.append(f"(host {ip} and ({plist}))")
+        else:
+            parts.append(f"host {ip}")
     if include_stun:
-        ips += [f"(udp and udp[12:4] = {STUN_COOKIE})",
-                f"(ip6 and ip6[6] = 17 and ip6[52:4] = {STUN_COOKIE})"]
-    if not ips:
+        parts += [f"(udp and udp[12:4] = {STUN_COOKIE})",
+                  f"(ip6 and ip6[6] = 17 and ip6[52:4] = {STUN_COOKIE})"]
+    if not parts:
         raise OpError("nothing_to_capture", "none of the in-scope hosts resolved on this device")
-    return " or ".join(ips)
+    return " or ".join(parts)
 
 
 def explain_failure(stderr: str, iface: str) -> tuple[str, str]:
@@ -121,8 +137,7 @@ def capture(params: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any]:
     if not iface or iface not in names:
         raise OpError("bad_params", f"interface {iface!r} is not a capture interface on this device")
     resolved = resolve(params["hosts"])
-    addrs = sorted({a for v in resolved.values() for a in v})
-    bpf = build_filter(addrs, params["include_stun"])
+    bpf = build_filter(resolved, params["include_stun"], params.get("ports"))
     duration, max_kb = params["duration_s"], params["max_kb"]
     with tempfile.TemporaryDirectory(prefix="six-agent-cap-") as tmp:
         path = Path(tmp) / "capture.pcapng"

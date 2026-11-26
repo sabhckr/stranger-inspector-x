@@ -34,7 +34,7 @@ code is specific to it, and nothing is installed on the target.
   `getStats()`, CSP violations, permission requests — with a badge, on-page indicator,
   pause and stop. Pair it under **Devices → Browser extension**.
 * **Packet capture & network analysis** (Wireshark's `dumpcap`/`tshark`): live captures limited
-  to in-scope hosts (interface access check with the exact permission fix, live counters,
+  to in-scope hosts and their authorized ports (interface access check with the exact permission fix, live counters,
   start/stop), drag-and-drop PCAP/PCAPNG import, and device captures from agents. Every file is
   re-checked against the scope, stored as encrypted SHA-256 evidence and analysed for DNS,
   TLS/SNI/ALPN, HTTP/1.1/2/3 and QUIC, TCP quality, STUN/TURN/ICE and WebRTC media paths —
@@ -89,10 +89,10 @@ Scripted API calls must send `x-six-client: 1` on POST requests (CSRF protection
 ## Test
 
 ```bash
-cd backend && .venv/bin/pytest && .venv/bin/ruff check src tests     # 110 tests (capture tests need tshark/dumpcap)
+cd backend && .venv/bin/pytest && .venv/bin/ruff check src tests     # 111 tests (capture tests need tshark/dumpcap)
 cd dashboard && npm test && npm run build                             # 13 tests + typecheck/build
 cd extension && npm test && npm run typecheck && npm run e2e          # 9 unit tests + 39 e2e checks in Chromium
-cd agent && .venv/bin/pytest && .venv/bin/python e2e/run_e2e.py       # 14 unit tests + 46 e2e checks (real processes)
+cd agent && .venv/bin/pytest && .venv/bin/python e2e/run_e2e.py       # 15 unit tests + 46 e2e checks (real processes)
 ```
 
 ## Principles

@@ -64,6 +64,7 @@ def test_agent_capture_upload_is_verified_scoped_and_analysed(client, gw, runtim
         assert job.status_code == 201, job.text
         task = ws.receive_json()
         assert task["op"] == "capture.packets" and task["params"]["hosts"] == params["hosts"]
+        assert task["params"]["ports"] == {}  # the lab authorization allows any port
         _stream(ws, task["id"], data, resolved={
             "lab.strangertalk.test": [g.APP, g.APP6, "not-an-ip; rm -rf /"],
             "legacy.strangertalk.test": [g.LEGACY]})

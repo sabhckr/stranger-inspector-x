@@ -3,7 +3,9 @@
 A capture never records a whole interface. The filter is assembled here from IP addresses that
 were validated with :mod:`ipaddress` (never from operator-supplied filter text):
 
-* the resolved addresses of in-scope hosts (targets and exact authorization patterns),
+* the resolved addresses of in-scope hosts (targets and exact authorization patterns), limited
+  to the ports the authorizations allow when they name ports (so other services on a shared
+  address such as loopback are not recorded),
 * optionally the addresses of a recorded WebRTC session's candidates (the peer / TURN relay),
 * optionally plaintext DNS (port 53) and STUN messages (magic cookie match) — both opt-in,
   because they may include traffic of other applications on the same device.
@@ -82,9 +84,11 @@ class CapturePlan:
     unresolved: list[str] = field(default_factory=list)
     wildcards: list[str] = field(default_factory=list)
     peer_addresses: list[str] = field(default_factory=list)  # from a WebRTC session
+    ports: dict[str, list[int]] = field(default_factory=dict)  # host -> allowed ports (absent=any)
     include_dns: bool = False
     include_stun: bool = False
     bpf: str = ""
+    warnings: list[str] = field(default_factory=list)
 
     def addresses(self) -> list[IP]:
         out: dict[str, IP] = {}
@@ -94,10 +98,34 @@ class CapturePlan:
                 out[str(ip)] = ip
         return list(out.values())
 
+    def address_ports(self) -> dict[str, tuple[int, ...] | None]:
+        """Address -> ports to record (``None`` = any port). An address shared by several hosts
+        gets the union; any-port wins. WebRTC peer addresses are any-port (ports are dynamic)."""
+        out: dict[str, tuple[int, ...] | None] = {}
+        for host, addrs in self.hosts.items():
+            allowed = tuple(sorted(int(p) for p in self.ports[host])) if self.ports.get(host) else None
+            for a in addrs:
+                ip = parse_ip(a)
+                if ip is None:
+                    continue
+                key = str(ip)
+                if key in out and (out[key] is None or allowed is None):
+                    out[key] = None
+                elif key in out:
+                    out[key] = tuple(sorted({*(out[key] or ()), *(allowed or ())}))
+                else:
+                    out[key] = allowed
+        for a in self.peer_addresses:
+            ip = parse_ip(a)
+            if ip is not None:
+                out[str(ip)] = None
+        return out
+
     def to_dict(self) -> dict[str, Any]:
         return {"hosts": self.hosts, "unresolved": self.unresolved, "wildcards": self.wildcards,
-                "peer_addresses": self.peer_addresses, "include_dns": self.include_dns,
-                "include_stun": self.include_stun, "filter": self.bpf}
+                "peer_addresses": self.peer_addresses, "ports": self.ports,
+                "include_dns": self.include_dns, "include_stun": self.include_stun,
+                "filter": self.bpf, "warnings": self.warnings}
 
 
 def webrtc_session_addresses(session: Session, project_id: str, session_id: str) -> list[str]:
@@ -141,21 +169,54 @@ def plan_capture(session: Session, project_id: str, guard: ScopeGuard, *,
             addrs = ["127.0.0.1", "::1"]
         if addrs:
             plan.hosts[h] = addrs
+            allowed = guard.host_ports(h)
+            if allowed:
+                plan.ports[h] = list(allowed)
+            elif any(shared_address(a) for a in addrs):
+                plan.warnings.append(
+                    f"{h} is authorized for any port and resolves to a shared address "
+                    f"({', '.join(a for a in addrs if shared_address(a))}): every service on it "
+                    "will be recorded (e.g. other local servers). Limit the authorization to the "
+                    "application's ports to keep them out.")
         else:
             plan.unresolved.append(h)
     if webrtc_session_id:
         plan.peer_addresses = webrtc_session_addresses(session, project_id, webrtc_session_id)
     if strict or plan.addresses() or include_dns or include_stun:
-        plan.bpf = build_bpf(plan.addresses(), include_dns=include_dns, include_stun=include_stun)
+        plan.bpf = build_bpf(plan.addresses(), include_dns=include_dns, include_stun=include_stun,
+                             ports=plan.address_ports())
     return plan
 
 
-def build_bpf(addresses: list[IP], *, include_dns: bool, include_stun: bool) -> str:
+def shared_address(value: str) -> bool:
+    """Loopback/private/link-local: addresses other local services or LAN hosts also use."""
+    ip = parse_ip(value)
+    return ip is not None and (ip.is_loopback or ip.is_private or ip.is_link_local)
+
+
+def _port_list(ports: Iterable[int]) -> list[int]:
+    out = []
+    for p in ports:
+        if not isinstance(p, int) or isinstance(p, bool) or not 0 < p < 65536:
+            raise ValidationFailed(f"invalid port {p!r} in capture scope")
+        out.append(p)
+    return sorted(set(out))
+
+
+def build_bpf(addresses: list[IP], *, include_dns: bool, include_stun: bool,
+              ports: dict[str, tuple[int, ...] | None] | None = None) -> str:
     if len(addresses) > MAX_FILTER_ADDRESSES:
         raise ValidationFailed(f"{len(addresses)} addresses exceed the limit of "
                                f"{MAX_FILTER_ADDRESSES} per capture",
                                hint="select fewer hosts for this capture")
-    parts = [f"host {ip}" for ip in addresses]
+    parts = []
+    for ip in addresses:
+        allowed = (ports or {}).get(str(ip))
+        if allowed:
+            plist = " or ".join(f"port {p}" for p in _port_list(allowed))
+            parts.append(f"(host {ip} and ({plist}))")
+        else:
+            parts.append(f"host {ip}")
     if include_dns:
         parts.append("port 53")
     if include_stun:
@@ -169,9 +230,17 @@ def build_bpf(addresses: list[IP], *, include_dns: bool, include_stun: bool) -> 
     return " or ".join(parts)
 
 
-def display_filter(addresses: list[IP], *, include_dns: bool, include_stun: bool) -> str:
+def display_filter(addresses: list[IP], *, include_dns: bool, include_stun: bool,
+                   ports: dict[str, tuple[int, ...] | None] | None = None) -> str:
     """The same scope as :func:`build_bpf`, as a Wireshark display filter (post-capture check)."""
-    parts = [f"{'ipv6' if ip.version == 6 else 'ip'}.addr == {ip}" for ip in addresses]
+    parts = []
+    for ip in addresses:
+        cond = f"{'ipv6' if ip.version == 6 else 'ip'}.addr == {ip}"
+        allowed = (ports or {}).get(str(ip))
+        if allowed:
+            plist = " ".join(str(p) for p in _port_list(allowed))
+            cond = f"({cond} && (tcp.port in {{{plist}}} || udp.port in {{{plist}}}))"
+        parts.append(cond)
     if include_dns:
         parts.append("udp.port == 53 || tcp.port == 53")
     if include_stun:
@@ -184,6 +253,7 @@ def display_filter(addresses: list[IP], *, include_dns: bool, include_stun: bool
 def plan_from_request(request: dict[str, Any]) -> CapturePlan:
     return CapturePlan(hosts=request.get("hosts") or {},
                        peer_addresses=request.get("peer_addresses") or [],
+                       ports={h: _port_list(v) for h, v in (request.get("ports") or {}).items()},
                        include_dns=bool(request.get("include_dns")),
                        include_stun=bool(request.get("include_stun")),
                        bpf=request.get("filter") or "")

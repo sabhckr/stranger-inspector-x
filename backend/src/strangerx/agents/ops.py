@@ -73,7 +73,8 @@ OPS: dict[str, OpSpec] = {o.name: o for o in [
            "120 s / 20 MB.", ["local_device", "network_path"],
            {"hosts": "in-scope host names (1-16)", "duration_s": "1-120 (default 30)",
             "max_kb": "64-20000 (default 5000)", "include_stun": "also STUN/TURN messages",
-            "interface": "optional; default: the interface of the default route"},
+            "interface": "optional; default: the interface of the default route",
+            "ports": "set by the controller from the authorizations (hosts limited to ports)"},
            "None generated; the device's own traffic is recorded."),
 ]}
 MAX_CAPTURE_KB = 20_000
@@ -123,8 +124,12 @@ def validate_params(op: str, params: dict[str, Any], guard: ScopeGuard) -> dict[
             raise ValidationFailed("snaplen must be 0 or 64-65535")
         if iface is not None and (not isinstance(iface, str) or not 0 < len(iface) <= 255):
             raise ValidationFailed("interface must be a name")
+        # Ports come from the authorizations, never from the request: a host authorized only
+        # for some ports is captured only on those ports.
+        ports = {h: list(p) for h in clean if (p := guard.host_ports(h))}
         return {"hosts": clean, "duration_s": duration, "max_kb": max_kb, "snaplen": snaplen,
-                "interface": iface, "include_stun": bool(params.get("include_stun", False))}
+                "interface": iface, "include_stun": bool(params.get("include_stun", False)),
+                "ports": ports}
     if params:
         raise ValidationFailed(f"{op} takes no parameters")
     return {}

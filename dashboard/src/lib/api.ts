@@ -198,6 +198,7 @@ export interface InterfaceAccess { ok: boolean; interface: string; code?: string
 export interface CapturePlan {
   available_hosts: string[]; hosts: Record<string, string[]>; unresolved: string[]; wildcards: string[];
   peer_addresses: string[]; include_dns: boolean; include_stun: boolean; filter: string;
+  ports: Record<string, number[]>; warnings: string[];
 }
 export interface Capture {
   id: string; project_id: string | null; endpoint_id: string | null; source: "live" | "import" | "agent"; label: string | null;

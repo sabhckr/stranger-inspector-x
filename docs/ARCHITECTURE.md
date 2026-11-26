@@ -101,7 +101,7 @@ One agent per test device, installed and started by the device owner (`six-agent
   `net.interfaces`, `net.routes`, `net.dns`, `net.public_ip`, `net.nat`, `net.latency`,
   `net.stats`, and the opt-in `capture.packets` (off unless the device owner enables it with
   `six-agent config --enable capture.packets`: a ≤120 s / ≤20 MB dumpcap capture of traffic to
-  in-scope hosts resolved on the device, filter built on the device from parsed addresses, shown
+  in-scope hosts resolved on the device (limited to the ports their authorizations name), filter built on the device from parsed addresses, shown
   on the device while it runs; the file streams as ordered `chunk` messages before the result,
   whose size/SHA-256 the controller verifies before re-applying the scope and ingesting it as a
   capture). Nothing else exists. The controller validates parameters (DNS hosts and latency

@@ -181,6 +181,24 @@ class ScopeGuard:
         return any(rule.is_active(now) and any(host_matches(p, host) for p in rule.host_patterns)
                    for rule in self.rules)
 
+    def host_ports(self, host: str) -> tuple[int, ...] | None:
+        """Ports the active authorizations allow for this host; ``None`` = any port.
+
+        Used for packet capture: a capture of a host authorized only for some ports records only
+        those ports, so other services on the same address (e.g. loopback) stay out.
+        """
+        now = utcnow()
+        ports: set[int] = set()
+        hit = False
+        for rule in self.rules:
+            if not (rule.is_active(now) and any(host_matches(p, host) for p in rule.host_patterns)):
+                continue
+            hit = True
+            if not rule.ports:
+                return None
+            ports.update(rule.ports)
+        return tuple(sorted(ports)) if hit else ()
+
     def require(self, url: str, intrusiveness: Intrusiveness = Intrusiveness.safe) -> ScopeDecision:
         decision = self.evaluate(url, intrusiveness)
         if decision.allowed:

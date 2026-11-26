@@ -332,7 +332,8 @@ class CaptureService:
             return
         plan = scopefilter.plan_from_request(cap.request or {})
         dfilter = scopefilter.display_filter(plan.addresses(), include_dns=plan.include_dns,
-                                             include_stun=plan.include_stun)
+                                             include_stun=plan.include_stun,
+                                             ports=plan.address_ports())
         before = pcapfile.inspect(path).packets
         out = path.with_suffix(".scoped.pcapng")
         with tempfile.TemporaryDirectory(prefix="six-tshark-") as cfg:
@@ -370,6 +371,8 @@ class CaptureService:
                       status="stopped", analysis_status="pending",
                       requested_by=job.requested_by, stopped_at=utcnow(),
                       request={"hosts": clean, "include_stun": bool(job.params.get("include_stun")),
+                               "ports": {h: v for h, v in (job.params.get("ports") or {}).items()
+                                         if h in clean},
                                "include_dns": False, "agent_job_id": job.id,
                                # the file as the device sent it (verified on upload); the stored
                                # evidence is that file after the controller re-applied the scope

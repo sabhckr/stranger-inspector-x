@@ -131,9 +131,11 @@ function LiveForm({ projectId, tools, onStarted }: { projectId: string; tools: C
                     }} />
                     <span className="mono">{h}</span>
                     <span className="muted">{p.hosts[h]?.join(", ") ?? (p.unresolved.includes(h) ? "does not resolve" : "")}</span>
+                    {p.hosts[h] && <span className="small">{p.ports?.[h]?.length ? `ports ${p.ports[h].join(", ")} only` : "any port"}</span>}
                   </label>))}
                 {p.wildcards.length > 0 && <div className="small muted">Wildcards ({p.wildcards.join(", ")}) cannot be resolved in advance; their traffic is attributed during analysis only if it reaches a listed address.</div>}
                 {p.peer_addresses.length > 0 && <div className="small">+ {p.peer_addresses.length} candidate address(es) from the selected WebRTC session</div>}
+                {(p.warnings ?? []).map((w, i) => <div key={i} className="notice warn small" role="alert">{w}</div>)}
                 {p.filter ? <code className="small" style={{ overflowWrap: "anywhere" }}>{p.filter}</code>
                   : <div className="notice warn small">None of the selected hosts resolves from this controller, so there is nothing to capture.</div>}
               </div>)}

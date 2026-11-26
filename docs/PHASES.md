@@ -10,7 +10,7 @@ pretending otherwise).
 | 2 | Backend, database, migrations, API contracts | done |
 | 3 | Web dashboard (done) · Tauri desktop shell (planned — Rust toolchain not installed) | partial |
 | 4 | Endpoint agents, authenticated pairing | done (macOS + Linux; Windows routes/DNS planned) |
-| 5 | Network discovery, packet capture, PCAP import | done — live capture on real interfaces verified only up to the permission check (needs ChmodBPF, see limitations) |
+| 5 | Network discovery, packet capture, PCAP import | done (live capture verified on real macOS interfaces with ChmodBPF) |
 | 6 | WebRTC intelligence | partial — import & analysis done; live in-browser capture via the extension done; Playwright-driven two-device call capture planned |
 | 7 | Browser extension (MV3) | done (Chromium; Firefox build planned) |
 | 8 | Application security modules | partial — HTTP surface + CORS probe done; auth/session/authz/API modules planned |
@@ -89,6 +89,8 @@ REST-style username, ICE check, DTLS and RTP — plus out-of-scope DNS/TLS that 
 | Findings go through the normal engine with honest status: SIX-TLS-003, SIX-NET-001 confirmed; SIX-PRIV-031 potential; SIX-RTC-005 needs verification; re-analysis is idempotent | same test |
 | No TShark → analysis reported `unavailable`, capture endpoints answer 503 with a reason | `test_capture_tools_missing_is_reported_not_faked` |
 | Interrupted captures (controller crash) are recovered on restart and the partial file is ingested | `test_recovery_ingests_interrupted_capture` |
+| A host authorized only for some ports is captured only on those ports (BPF filter, post-capture check and agent filter); any-port authorizations on loopback/private addresses are flagged in the preview, because other local services share them | `test_capture_scope_respects_authorized_ports`; `agent/tests/test_ops.py::test_capture_is_opt_in_and_validated`; manual run below |
+| Live capture on a real interface, start/stop from the dashboard | Manual run on macOS 27 with ChmodBPF (2026-11-26): `lo0`, scope `127.0.0.1` ports 8811 — 64 packets, all on 8811; a local Redis and the controller's own API on the same address were not recorded; the controller re-check removed 0 (the kernel filter already held). Device capture through the agent on `lo0`: 70 packets, upload SHA-256 verified, 0 removed. Agent e2e also captures on the real default interface |
 | Device capture (`capture.packets`) is opt-in on the device, limited to in-scope hosts resolved on the device (≤120 s, ≤20 MB), visible on the device, streamed in ordered chunks whose size and SHA-256 are verified; tampered, oversized, out-of-order and unsolicited uploads are rejected; partial uploads are deleted on disconnect | `backend/tests/integration/test_agent_capture.py`; `agent/tests/test_ops.py::test_capture_is_opt_in_and_validated`; agent e2e (real dumpcap reading a named pipe, then the real default interface) |
 
 Run: `cd backend && .venv/bin/pytest tests/integration/test_captures.py tests/integration/test_agent_capture.py`.
@@ -113,11 +115,14 @@ Chrome for Testing build, a throwaway controller on :8766 and a lab page on :882
 
 * **Desktop (Tauri 2)** is not scaffolded: `cargo`/`rustc` are not installed. Install with
   rustup, then phase 3b wraps the existing dashboard.
-* **Live capture on real interfaces was not verified end to end here.** On macOS `/dev/bpf*` is
-  root-only until Wireshark's ChmodBPF is installed (`brew install --cask wireshark-chmodbpf`,
-  needs an administrator password; Linux: give dumpcap `cap_net_raw,cap_net_admin`). Without it
-  the access check and the agent report `capture_permission_denied` with that fix — verified on
-  this machine. Live capture itself was verified with dumpcap reading a named pipe.
+* **Live capture permissions.** On macOS `/dev/bpf*` is root-only until Wireshark's ChmodBPF is
+  installed (`brew install --cask wireshark-chmodbpf`, administrator password, then log out and
+  in); on Linux give dumpcap `cap_net_raw,cap_net_admin`. Without it the access check and the
+  agent report `capture_permission_denied` with that fix. Verified with and without ChmodBPF.
+* **Capture scope is per host, plus authorized ports.** If an authorization names no ports,
+  every service on that host's addresses is recorded — on loopback or a private address that
+  includes unrelated local services (the preview warns). Add ports to the authorization to
+  narrow it. STUN/DNS opt-ins are not host-limited (they say so).
 * **Capture filters on pipes.** dumpcap does not apply BPF filters to pipe input, so the
   controller re-applies the scope with a TShark display filter before storing anything (recorded
   per capture). Wildcard scope patterns (`*.example.test`) cannot be pre-resolved; captures need

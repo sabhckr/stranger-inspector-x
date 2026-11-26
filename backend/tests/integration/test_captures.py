@@ -81,6 +81,33 @@ def test_scope_filter_is_built_only_from_validated_addresses() -> None:
     assert target_host("turn:relay.example.test:3478?transport=udp") == "relay.example.test"
 
 
+def test_capture_scope_respects_authorized_ports(client, runtime, tmp_path) -> None:
+    """A host authorized only for some ports is captured only on them; any-port authorizations
+    on shared addresses (loopback/private) are flagged, because other local services share them."""
+    p = client.post("/api/projects", json={"name": "ports", "description": ""}).json()
+    authorize(client, p["id"], host_patterns=["127.0.0.1"], environment="lab", ports=[8811])
+    plan = client.get(f"/api/projects/{p['id']}/capture-plan").json()
+    assert plan["ports"] == {"127.0.0.1": [8811]} and not plan["warnings"]
+    assert plan["filter"] == "(host 127.0.0.1 and (port 8811))"
+
+    q = client.post("/api/projects", json={"name": "any", "description": ""}).json()
+    authorize(client, q["id"], host_patterns=["127.0.0.1", "192.168.1.20"], environment="lab")
+    plan = client.get(f"/api/projects/{q['id']}/capture-plan").json()
+    assert plan["filter"] == "host 127.0.0.1 or host 192.168.1.20"
+    assert len(plan["warnings"]) == 2 and "every service" in plan["warnings"][0]
+
+    # the post-capture check honours the same ports (here on the synthetic lab scenario)
+    from strangerx.capture import scopefilter as sf
+
+    req = {"hosts": {"lab.strangertalk.test": [g.APP]}, "ports": {"lab.strangertalk.test": [443]}}
+    pl = sf.plan_from_request(req)
+    df = sf.display_filter(pl.addresses(), include_dns=False, include_stun=False,
+                           ports=pl.address_ports())
+    assert df == "(ip.addr == 198.51.100.10 && (tcp.port in {443} || udp.port in {443}))"
+    with pytest.raises(Exception):  # noqa: B017 - any validation error
+        sf.plan_from_request({"hosts": {"h": ["192.0.2.1"]}, "ports": {"h": ["22 or 1"]}})
+
+
 # ----------------------------------------------------------------------------- import + analysis
 
 def _lab_project(client, runtime):

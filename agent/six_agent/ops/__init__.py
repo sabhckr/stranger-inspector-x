@@ -49,7 +49,7 @@ OPS: dict[str, Op] = {o.name: o for o in [
 # Never enabled unless the device owner names them (enroll --only / config --enable).
 OPT_IN = {"capture.packets"}
 
-CAPTURE_KEYS = {"hosts", "duration_s", "max_kb", "snaplen", "interface", "include_stun"}
+CAPTURE_KEYS = {"hosts", "duration_s", "max_kb", "snaplen", "interface", "include_stun", "ports"}
 _HOST = re.compile(r"^[a-z0-9_.-]{1,253}$")
 
 
@@ -90,8 +90,15 @@ def validate(op: str, params: dict[str, Any]) -> dict[str, Any]:
             raise OpError("bad_params", "snaplen must be 0 or 64-65535")
         if iface is not None and (not isinstance(iface, str) or len(iface) > 255):
             raise OpError("bad_params", "interface must be a name")
+        ports = params.get("ports") or {}
+        if not isinstance(ports, dict) or any(
+                h not in hosts or not isinstance(v, list) or not v or len(v) > 32
+                or not all(isinstance(p, int) and not isinstance(p, bool) and 0 < p < 65536
+                           for p in v) for h, v in ports.items()):
+            raise OpError("bad_params", "ports must map named hosts to lists of 1-32 port numbers")
         return {"hosts": hosts, "duration_s": duration, "max_kb": max_kb, "snaplen": snaplen,
-                "interface": iface, "include_stun": bool(params.get("include_stun", False))}
+                "interface": iface, "include_stun": bool(params.get("include_stun", False)),
+                "ports": {h: sorted(set(v)) for h, v in ports.items()}}
     if params:
         raise OpError("bad_params", f"{op} takes no parameters")
     return {}
