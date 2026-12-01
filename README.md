@@ -1,5 +1,7 @@
 # Stranger Inspector X
 
+[![CI](https://github.com/sabhckr/stranger-inspector-x/actions/workflows/ci.yml/badge.svg)](https://github.com/sabhckr/stranger-inspector-x/actions/workflows/ci.yml)
+
 Independent black-box security, privacy and WebRTC assessment platform for web applications
 you are authorized to test. First target: your own StrangerTalk deployment — but nothing in the
 code is specific to it, and nothing is installed on the target.
